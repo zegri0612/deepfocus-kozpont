@@ -58,7 +58,7 @@ export function Knowledge({
     iparagak: of("iparag").length,
     profilok: of("profil").length,
     kerdesek: of("kerdes").length,
-    verseny: of("verseny").filter((k) => Number(k.body["active"]) > 0).length,
+    verseny: of("verseny").filter((k) => !k.body["suggest"] && !k.body["skip"] && Number(k.body["active"]) > 0).length,
   };
   return (
     <section className="hub-wrap co kn">
@@ -85,7 +85,7 @@ export function Knowledge({
       )}
       {tab === "profilok" && of("profil").map((k) => <Profile key={k.key} k={k} />)}
       {tab === "kerdesek" && <Questions items={of("kerdes")} actions={actions} />}
-      {tab === "verseny" && <Rivals items={of("verseny")} />}
+      {tab === "verseny" && <Rivals items={of("verseny")} actions={actions} />}
       {tab !== "merleg" && count[tab] === 0 && <p className="hub-empty">Itt még nincs semmi. A következő keresés tölti fel.</p>}
     </section>
   );
@@ -175,6 +175,7 @@ const KIND: Record<HubSignal["kind"], string> = {
   esemeny: "Esemény",
   hirdetes: "Hirdetni kezdett",
   marketinges: "Marketingest keres",
+  szakma: "Szakmai hír",
   egyeb: "Hír",
 };
 
@@ -192,7 +193,7 @@ function Signals({ signals, companies, onOpen }: { signals: HubSignal[]; compani
             <h3>{s.name}</h3>
             <p>{s.text}</p>
             <p className="kn-act">
-              {c ? <button onClick={() => onOpen(c.id, c.offer)}>Megnyitom ({OFFER[c.offer]})</button> : <span>Még nincs a listán</span>}
+              {c ? <button onClick={() => onOpen(c.id, c.offer)}>Megnyitom ({OFFER[c.offer]})</button> : <span>{s.kind === "szakma" ? "Több cégnek is szól" : "Még nincs a listán"}</span>}
               <a href={s.url} target="_blank" rel="noreferrer">
                 {host(s.url)}
               </a>
@@ -339,9 +340,16 @@ function Question({ k, actions }: { k: HubKnowledge; actions: DeskActions }) {
   );
 }
 
-function Rivals({ items }: { items: HubKnowledge[] }) {
+function Rivals({ items, actions }: { items: HubKnowledge[]; actions: DeskActions }) {
+  const [busy, setBusy] = useState(false);
+  const offered = items.filter((k) => k.body["suggest"]);
+  const choose = async (key: string, yes: boolean) => {
+    setBusy(true);
+    await actions.pick("verseny", key, yes);
+    setBusy(false);
+  };
   const sum = items.find((k) => k.key === "osszegzes");
-  const firms = items.filter((k) => k !== sum).sort((a, b) => Number(b.body["active"] ?? 0) - Number(a.body["active"] ?? 0));
+  const firms = items.filter((k) => k !== sum && !k.body["suggest"] && !k.body["skip"]).sort((a, b) => Number(b.body["active"] ?? 0) - Number(a.body["active"] ?? 0));
   return (
     <>
       {sum && (
@@ -351,12 +359,34 @@ function Rivals({ items }: { items: HubKnowledge[] }) {
           ))}
         </div>
       )}
+      {offered.length > 0 && (
+        <section className="ch-kind">
+          <h2>Figyeljük őket is?</h2>
+          <ul className="kn-cards">
+            {offered.map((k) => (
+              <li key={k.key}>
+                <h3>{k.title}</h3>
+                <p>{str(k.body["message"])}</p>
+                <Sources urls={k.sources} />
+                <p className="kn-act">
+                  <button className="hub-btn main" disabled={busy} onClick={() => void choose(k.key, true)}>
+                    Figyeljük
+                  </button>
+                  <button className="hub-btn" disabled={busy} onClick={() => void choose(k.key, false)}>
+                    Nem kell
+                  </button>
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <ul className="hub-list">
         {firms.map((k) => (
           <li key={k.key}>
             <div>
               <b>{k.title}</b>
-              <span>{str(k.body["message"]) || "Most nem hirdet."}</span>
+              <span>{str(k.body["message"]) || "Most nem hirdet."}</span>{" "}
               {k.sources[0] && Number(k.body["active"]) > 0 && (
                 <a className="kn-link" href={k.sources[0]} target="_blank" rel="noreferrer">
                   Egy hirdetésük

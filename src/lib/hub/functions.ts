@@ -73,7 +73,7 @@ export const hubChance = ({
 export const hubPick = ({
   data,
 }: {
-  data: { kind: "iparag" | "kerdes"; key: string; picked: boolean; answer?: string };
+  data: { kind: "iparag" | "kerdes" | "verseny"; key: string; picked: boolean; answer?: string };
 }): Done => call("pick", data);
 export const hubCompanyEvent = ({
   data,

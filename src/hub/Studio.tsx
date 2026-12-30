@@ -8,7 +8,7 @@ import { PosterView } from "./PosterView";
 import { applyOwn, ownOf, ScorePaper } from "./ScorePaper";
 import { sound } from "./sound";
 import type { Studio as Engine } from "./scene";
-import { BLANK, buildQueue, CHANNEL, draftName, isMail, iso, byTrade, central, OFFER, OFFERS, openLook, openSocial, PART, profileOf, runNote, stepsOf, tradeOf, web, type Offer, type Task } from "./work";
+import { BLANK, buildQueue, CHANNEL, draftName, fresh, isMail, iso, byTrade, central, OFFER, OFFERS, openLook, openSocial, PART, profileOf, runNote, stepsOf, tradeOf, web, type Offer, type Task } from "./work";
 import "./studio.css";
 import "./knowledge.css";
 
@@ -21,7 +21,7 @@ export type DeskActions = {
   siteLook: (id: string, look: "elavult" | "kozepes" | "szep") => Promise<boolean>;
   score: (id: string, points: Record<string, number>, note: string) => Promise<boolean>;
   chance: (id: string, status: ChanceStatus, who: string[], note: string) => Promise<boolean>;
-  pick: (kind: "iparag" | "kerdes", key: string, picked: boolean, answer?: string) => Promise<boolean>;
+  pick: (kind: "iparag" | "kerdes" | "verseny", key: string, picked: boolean, answer?: string) => Promise<boolean>;
 };
 /** Lefuttat egy műveletet, és siker esetén elbúcsúztatja a tárgyat. */
 type Act = (call: () => Promise<boolean>, up?: boolean) => Promise<void>;
@@ -184,7 +184,7 @@ function DraftPaper({
             body,
             company: asset.company,
             known: company
-              ? [company.name, company.observation, company.industry, company.frame?.scene, asset.variant.startsWith("utankovetes") ? asset.subject : ""].join(" ")
+              ? [company.name, company.observation, company.industry, (asset.frame ?? company.frame)?.scene, asset.hypothesis, asset.variant.startsWith("utankovetes") ? asset.subject : ""].join(" ")
               : "",
           })
         : [],
@@ -196,14 +196,15 @@ function DraftPaper({
   const written = asset.channel === "email" || asset.channel === "linkedin" || !asset.companyId;
   const tabs = asset.channel === "email" && asset.company !== null;
   const site = company?.offer === "web" && company.website !== null;
+  const frame = asset.frame ?? company?.frame ?? null;
   if (tabs && part !== "szoveg")
     return (
       <>
-        <LetterTabs part={part} site={site} frame={Boolean(company?.frame)} set={setPart} />
+        <LetterTabs part={part} site={site} frame={Boolean(frame)} set={setPart} />
         {part === "kep" ? (
           <PosterView title={subject} name={asset.company!} offer={offer} />
         ) : part === "kocka" ? (
-          <FrameView frame={company!.frame!} name={asset.company!} />
+          <FrameView frame={frame!} name={asset.company!} />
         ) : (
           <SiteShot company={company!} />
         )}
@@ -211,7 +212,7 @@ function DraftPaper({
     );
   return (
     <>
-      {tabs && <LetterTabs part={part} site={site} frame={Boolean(company?.frame)} set={setPart} />}
+      {tabs && <LetterTabs part={part} site={site} frame={Boolean(frame)} set={setPart} />}
       {tabs && company && !company.email && <AddMail company={company} save={actions.save} />}
       {asset.hypothesis && <p className="st-why">{asset.hypothesis}</p>}
       {isMail(asset) && (
@@ -861,7 +862,7 @@ export function Studio({
               <div className="st-pick" role="group" aria-label="Vázlatok">
                 {task.assets.map((a, i) => (
                   <button key={a.id} aria-pressed={a === asset} onClick={() => setPick(i)}>
-                    {draftName(a, i)}
+                    {draftName(a, i, task.assets.some(fresh))}
                   </button>
                 ))}
               </div>

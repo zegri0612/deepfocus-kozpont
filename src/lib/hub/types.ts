@@ -33,6 +33,8 @@ export type HubAsset = {
   subject: string | null;
   body: string;
   hypothesis: string | null;
+  /** a levél saját nyitóképe, ha más ötletből indul, mint a cégé */
+  frame: HubFrame | null;
   approval: "var" | "jovahagyva" | "elutasitva";
   /** a kiküldés ideje, ha már elment */
   sentAt: string | null;
@@ -86,7 +88,7 @@ export type HubSignal = {
   id: string;
   companyId: string | null;
   name: string;
-  kind: "nyitas" | "termek" | "esemeny" | "hirdetes" | "marketinges" | "egyeb";
+  kind: "nyitas" | "termek" | "esemeny" | "hirdetes" | "marketinges" | "szakma" | "egyeb";
   strength: number;
   text: string;
   url: string;

@@ -247,8 +247,12 @@ export type Task = {
 /** Ugyanaz a levél magázó és tegező változatban. */
 const toned = (a: HubAsset) => /-(on|te)$/.test(a.variant);
 /** A vázlatok nevei a papír tetején. */
-export const draftName = (a: HubAsset, i: number) =>
-  a.variant.startsWith("utankovetes-2")
+/** Friss hírre írt változat. */
+export const fresh = (a: HubAsset) => /(^|-)hir(-|$)/.test(a.variant);
+export const draftName = (a: HubAsset, i: number, news = false) =>
+  fresh(a)
+    ? "Friss hírrel"
+    : a.variant.startsWith("utankovetes-2")
     ? "Második levél"
     : a.variant.startsWith("utankovetes-3")
       ? "Utolsó levél"
@@ -260,7 +264,9 @@ export const draftName = (a: HubAsset, i: number) =>
       ? "Tegező"
       : a.variant === "otlettel"
         ? "Ötlettel"
-        : `${i + 1}. vázlat`;
+        : news
+          ? "Az eredeti"
+          : `${i + 1}. vázlat`;
 
 const waits = (a: HubAsset) =>
   a.channel !== "telefon" &&
@@ -290,6 +296,8 @@ export function buildQueue(data: HubData, today: string, focus: string | null, o
           ? "Kérjetek tőlük egy nevet"
           : a.channel === "koszonet"
             ? "Köszönjétek meg az ajánlást"
+            : assets.some(fresh)
+              ? "Friss hír van náluk, válasszatok levelet"
             : a.variant.startsWith("utankovetes")
               ? "Ha nem válaszolt, mehet a következő levél"
               : a.variant.startsWith("ujra")
