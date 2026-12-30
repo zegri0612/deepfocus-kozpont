@@ -28,6 +28,8 @@ export type HubAsset = {
   email: string | null;
   code: string | null;
   channel: string;
+  /** „-on” végű: magázó, „-te” végű: tegező változat */
+  variant: string;
   subject: string | null;
   body: string;
   hypothesis: string | null;
@@ -54,6 +56,11 @@ export type HubCompany = {
   /** ÉÉÉÉ-HH-NN */
   nextAt: string | null;
   warmth: string;
+  /** honnan ismerjük: ki ajánlotta, vagy melyik eseményen találkoztunk */
+  via: string | null;
+  metAt: string | null;
+  /** hol tart az ajánláskérés: atadva, kerjuk, kert, kapott, nem */
+  referral: string | null;
   lostReason: string | null;
   advertiserId: string | null;
   /** az Instagram-oldal címe, ha a kereső megtalálta */
@@ -99,7 +106,42 @@ export type HubCompanyForm = {
   consent?: boolean;
   /** üres, ha az oldal válasszon */
   icon: string;
+  /** csak új cégnél: ki ajánlotta, melyik eseményen találkoztunk, és miről volt szó */
+  referrerId?: string;
+  metAt?: string;
+  topic?: string;
 };
+/** Egy esemény, ahol vevőkkel lehet beszélni, vagy egy kiírás, amelyen elindulhatunk. */
+export type HubChance = {
+  id: string;
+  kind: "esemeny" | "palyazat";
+  name: string;
+  organizer: string | null;
+  url: string;
+  place: string | null;
+  /** ÉÉÉÉ-HH-NN */
+  startsOn: string | null;
+  endsOn: string | null;
+  /** pályázatnál a beadás, eseménynél a kedvezményes jegy utolsó napja */
+  dueOn: string | null;
+  price: string | null;
+  why: string;
+  plan: string | null;
+  /** pályázatnál: megbízás vagy verseny */
+  type: string | null;
+  /** eseménynél: akiket érdemes megkeresni ott */
+  firms: { name: string; why: string }[];
+  /** pályázatnál: amit be kell adni */
+  needs: string[];
+  score: number;
+  parts: HubScorePart[];
+  status: ChanceStatus;
+  who: string[];
+  note: string | null;
+};
+export const CHANCE_STATUS = ["uj", "megyunk", "beadva", "kesz", "nyert", "nem_nyert", "kihagyjuk"] as const;
+export type ChanceStatus = (typeof CHANCE_STATUS)[number];
+export const TEAM = ["Zoli", "Tamás", "Adrián"] as const;
 export const STATUS: Record<string, string> = {
   uj: "új",
   folyamatban: "megkeresve",
@@ -119,6 +161,10 @@ export const COMPANY_EVENTS = [
   "ugyfel",
   "most_nem",
   "nem_erdekli",
+  "atadas",
+  "halaszt",
+  "ajanlast_kerunk",
+  "nem_ajanlott",
 ] as const;
 export type CompanyEvent = (typeof COMPANY_EVENTS)[number];
 export type HubRun = { key: string; status: string; detail: string | null; startedAt: string };
@@ -136,6 +182,7 @@ export type HubData = {
   };
   assets: HubAsset[];
   companies: HubCompany[];
+  chances: HubChance[];
   runs: HubRun[];
 };
 

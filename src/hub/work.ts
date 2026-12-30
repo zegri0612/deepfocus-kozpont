@@ -1,4 +1,4 @@
-import type { CompanyEvent, HubAsset, HubCompany, HubData, HubRun, HubScorePart } from "../lib/hub/types";
+import type { CompanyEvent, HubAsset, HubChance, HubCompany, HubData, HubRun, HubScorePart } from "../lib/hub/types";
 import { HOPEFUL, PARTNER_GOOD, PARTNER_RESERVE, TRIAL_END, WEB_GOOD, WEB_HOPEFUL } from "../lib/finder/limits";
 import { iconFor, ICONS, TRADES } from "./iconset";
 
@@ -30,6 +30,14 @@ export const PART: Record<string, string> = {
   videoigeny: "Van mihez videót adni",
   ugyfelkor: "Jó ügyfeleik vannak",
   elo: "Mostanában is aktívak",
+  kozonseg: "A vevőink járnak oda",
+  talalkozas: "Könnyű beszélgetni",
+  jegyar: "Megfizethető jegy",
+  lista: "Tudjuk, kik lesznek ott",
+  referencia: "Referencia nélkül is van esély",
+  illik: "Ezt csináljuk",
+  haszon: "Amit hozhat",
+  ido: "Van idő elkészíteni",
 };
 /** Üres pontozólap annak, akiről a kereső nem tud semmit, például egy kézzel felvett ismerősnek. */
 const blank = (list: [string, number][]): HubScorePart[] =>
@@ -66,7 +74,11 @@ export const CHANNEL: Record<string, string> = {
   partner: "Üzenet partnernek",
   poszt: "Poszt",
   hirdetes: "Hirdetés",
+  ajanlas: "Ajánláskérés",
+  koszonet: "Köszönet",
 };
+/** Levélben megy, tárggyal: ezeket a csapat a saját postafiókjából küldi el. */
+export const isMail = (a: HubAsset) => ["email", "ajanlas", "koszonet"].includes(a.channel);
 /** Ami az adott állapotban következhet. Az első a fő gomb. */
 export const STEPS: Record<string, [CompanyEvent, string][]> = {
   uj: [
@@ -102,10 +114,33 @@ export const STEPS: Record<string, [CompanyEvent, string][]> = {
   ],
 };
 STEPS["csend"] = STEPS["folyamatban"]!;
+/** Amit a gombok jelentenek: egy esemény, vagy „nev”, amikor az ajánló mondott valakit. */
+export type Step = [CompanyEvent | "nev", string];
+/** Kinek mutatnának be minket: megbeszélés vagy átadott munka után kérjük, és addig kérdezzük, amíg válasz nincs. */
+const referralSteps = (c: HubCompany): Step[] =>
+  !["megbeszeles", "ajanlat", "ugyfel", "kesobb"].includes(c.status)
+    ? []
+    : c.referral === "kert"
+      ? [
+          ["nev", "Kaptunk egy nevet"],
+          ["nem_ajanlott", "Most nem tudnak"],
+        ]
+      : c.status === "ugyfel" && !c.referral
+        ? [
+            ["atadas", "Átadtuk a munkát"],
+            ["halaszt", "Még dolgozunk rajta"],
+          ]
+        : [["ajanlast_kerunk", "Ajánlást kérünk"]];
 /** Ügynökségnél nem ügyfél lesz valakiből, hanem partner, és hozzá negyedévente visszatérünk. */
-export const stepsOf = (c: HubCompany): [CompanyEvent, string][] =>
+export const stepsOf = (c: HubCompany): Step[] =>
   c.offer !== "partner"
-    ? (STEPS[c.status] ?? [])
+    ? c.status === "ugyfel"
+      ? c.referral === "kert" || !c.referral
+        ? referralSteps(c)
+        : [["ugyfel", "Beszéltünk velük"], ...referralSteps(c)]
+      : c.referral === "kert" && c.status === "kesobb"
+        ? [...referralSteps(c), ...(STEPS[c.status] ?? [])]
+        : [...(STEPS[c.status] ?? []), ...referralSteps(c)]
     : c.status === "ugyfel"
       ? [
           ["ugyfel", "Beszéltünk velük"],
@@ -178,8 +213,10 @@ const pretty = (c: HubCompany) =>
 export function tabOf(c: HubCompany): Tab {
   if (["folyamatban", "valaszolt", "megbeszeles", "ajanlat", "kesobb", "csend"].includes(c.status))
     return "folyamatban";
-  if (c.offer === "partner" && c.status === "ugyfel") return "folyamatban";
+  if (c.status === "ugyfel") return "folyamatban";
   if (c.status !== "uj") return "tobbi";
+  // Akit bemutattak nekünk, vagy akivel már beszéltünk, az pont nélkül is az első.
+  if (c.via) return "jo";
   if (c.warmth === "ismeros") return "ismeros";
   if (pretty(c)) return "tobbi";
   if (c.offer === "web") {
@@ -207,6 +244,18 @@ export type Task = {
   assets: HubAsset[];
 };
 
+/** Ugyanaz a levél magázó és tegező változatban. */
+const toned = (a: HubAsset) => /-(on|te)$/.test(a.variant);
+/** A vázlatok nevei a papír tetején. */
+export const draftName = (a: HubAsset, i: number) =>
+  a.variant.endsWith("-on")
+    ? "Magázó"
+    : a.variant.endsWith("-te")
+      ? "Tegező"
+      : a.variant === "otlettel"
+        ? "Ötlettel"
+        : `${i + 1}. vázlat`;
+
 const waits = (a: HubAsset) =>
   a.channel !== "telefon" &&
   (a.approval === "var" || (a.approval === "jovahagyva" && !a.sentAt && a.companyId !== null));
@@ -220,7 +269,7 @@ export function buildQueue(data: HubData, today: string, focus: string | null, o
   const drafts = data.assets.filter(
     (a) => {
       const c = a.companyId ? byId.get(a.companyId) : undefined;
-      return waits(a) && early(a.companyStatus) && (c?.offer ?? "video") === offer && !(c && pretty(c));
+      return waits(a) && (early(a.companyStatus) || a.channel === "ajanlas" || a.channel === "koszonet") && (c?.offer ?? "video") === offer && !(c && pretty(c));
     },
   );
   const task = (c: HubCompany | null, assets: HubAsset[]): Task => {
@@ -231,7 +280,11 @@ export function buildQueue(data: HubData, today: string, focus: string | null, o
       icon: iconOf(c, a?.channel),
       title: c?.name ?? a?.company ?? CHANNEL[a!.channel] ?? "Vázlat",
       todo: a
-        ? assets.length > 1
+        ? a.channel === "ajanlas"
+          ? "Kérjetek tőlük egy nevet"
+          : a.channel === "koszonet"
+            ? "Köszönjétek meg az ajánlást"
+            : assets.length > 1 && !toned(a)
           ? `${assets.length} vázlat közül választhatsz`
           : a.approval === "jovahagyva"
             ? "Jóváhagyva, küldheted"
@@ -259,7 +312,7 @@ export function buildQueue(data: HubData, today: string, focus: string | null, o
   companies
     .filter(
       (c) =>
-        c.nextAt && c.nextAt <= today && c.status !== "elveszett" && (c.status !== "ugyfel" || c.offer === "partner"),
+        c.nextAt && c.nextAt <= today && c.status !== "elveszett",
     )
     .sort((a, b) => a.nextAt!.localeCompare(b.nextAt!))
     .forEach((c) => add(c, draftsOf(c.id)));
@@ -319,3 +372,53 @@ export function runNote(runs: HubRun[], offer: Offer): Note {
     ? { text: `A legutóbbi ${name} (${date}) nem lett teljes. ${last.detail ?? ""}`, bad: true }
     : { text: `Legutóbbi ${name}: ${date} ${last.detail ?? ""}`, bad: false };
 }
+
+/** Napok két dátum között; a mai nap nulla. */
+export const daysTo = (date: string, today: string) =>
+  Math.round((Date.parse(`${date}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000);
+export const inDays = (n: number) => (n === 0 ? "ma" : n === 1 ? "holnap" : n > 0 ? `${n} nap múlva` : `${-n} napja`);
+
+/** Ami az eseményeknél és a pályázatoknál most dolgot ad, a legsürgősebb elöl. */
+export function chanceTodo(chances: HubChance[], today: string): { id: string; text: string }[] {
+  const out: { id: string; text: string; at: number }[] = [];
+  for (const c of chances) {
+    const start = c.startsOn ? daysTo(c.startsOn, today) : null;
+    const due = c.dueOn ? daysTo(c.dueOn, today) : null;
+    const add = (at: number, text: string) => out.push({ id: c.id, text: `${c.name}: ${text}`, at });
+    if (c.kind === "esemeny") {
+      if (c.status === "megyunk" && start !== null && start <= 0) add(-10 + start, "kivel beszéltetek?");
+      else if (c.status === "megyunk" && start !== null && start <= 2) add(start, `${inDays(start)} lesz`);
+      else if (c.status === "uj" && due !== null && due >= 0 && due <= 5) add(due, `${inDays(due)} lejár a kedvezményes jegy`);
+      else if (c.status === "uj" && start !== null && start > 0 && start <= 10) add(start, `${inDays(start)} lesz, menjünk?`);
+    } else if (due !== null && due >= 0) {
+      if (c.status === "megyunk" && due <= 10) add(due, `${inDays(due)} jár le a beadás`);
+      else if (c.status === "uj" && due <= 14) add(due, `${inDays(due)} jár le, induljunk?`);
+    }
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+
+const CHANCE_RUN = {
+  esemeny: { kind: "esekereso", a: "az eseménykeresés", when: "minden hónap 20-án fut" },
+  palyazat: { kind: "palkereso", a: "a pályázatfigyelés", when: "szerdánként fut" },
+};
+export function chanceNote(runs: HubRun[], kind: HubChance["kind"]): Note {
+  const { kind: key, a, when } = CHANCE_RUN[kind];
+  const last = runs.filter((r) => r.key.startsWith(`${key}-`)).reduce<HubRun | null>((x, r) => (!x || r.key > x.key ? r : x), null);
+  if (!last) return { text: `${up(a)} ${when}.`, bad: false };
+  const date = day(last.key.slice(10));
+  if (last.status === "fut") {
+    const stuck = Date.now() - new Date(last.startedAt).getTime() > 3 * 3600_000;
+    return stuck ? { text: `Elakadt ${a} (${date}).`, bad: true } : { text: `Most fut ${a}.`, bad: false };
+  }
+  return { text: `${up(a)} ${when}. Legutóbb ${date}: ${last.detail ?? ""}`, bad: last.status === "hiba" };
+}
+/** A futások neve a térkép alatt. */
+export const runName = (key: string) =>
+  ({
+    cegkereso: "Napi cégkeresés",
+    webkereso: "Napi weboldal-keresés",
+    ugykereso: "Heti ügynökségkeresés",
+    esekereso: "Havi eseménykeresés",
+    palkereso: "Heti pályázatfigyelés",
+  })[key.split("-")[0]!] ?? key;

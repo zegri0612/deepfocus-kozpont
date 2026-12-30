@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hubShot } from "../lib/hub/functions";
-import type { CompanyEvent, HubAsset, HubCompany, HubCompanyForm, HubData } from "../lib/hub/types";
+import type { ChanceStatus, CompanyEvent, HubAsset, HubCompany, HubCompanyForm, HubData } from "../lib/hub/types";
 import { CompanyForm, Consent, formOf } from "./CompanyForm";
 import { PosterView } from "./PosterView";
 import { applyOwn, ownOf, ScorePaper } from "./ScorePaper";
 import { sound } from "./sound";
 import type { Studio as Engine } from "./scene";
-import { BLANK, buildQueue, CHANNEL, iso, byTrade, central, OFFER, OFFERS, openLook, openSocial, PART, runNote, stepsOf, tradeOf, web, type Offer, type Task } from "./work";
+import { BLANK, buildQueue, CHANNEL, draftName, isMail, iso, byTrade, central, OFFER, OFFERS, openLook, openSocial, PART, runNote, stepsOf, tradeOf, web, type Offer, type Task } from "./work";
 import "./studio.css";
 
 export type DeskActions = {
@@ -17,6 +17,7 @@ export type DeskActions = {
   social: (id: string, videos: number | null) => Promise<boolean>;
   siteLook: (id: string, look: "elavult" | "kozepes" | "szep") => Promise<boolean>;
   score: (id: string, points: Record<string, number>, note: string) => Promise<boolean>;
+  chance: (id: string, status: ChanceStatus, who: string[], note: string) => Promise<boolean>;
 };
 /** Lefuttat egy műveletet, és siker esetén elbúcsúztatja a tárgyat. */
 type Act = (call: () => Promise<boolean>, up?: boolean) => Promise<void>;
@@ -77,7 +78,7 @@ function Copy({ asset, subject, body }: { asset: HubAsset; subject: string; body
   return (
     <button
       onClick={async () => {
-        const text = asset.channel === "email" ? `Tárgy: ${subject}\n\n${body}` : body;
+        const text = isMail(asset) ? `Tárgy: ${subject}\n\n${body}` : body;
         await navigator.clipboard.writeText(text).then(
           () => setCopied(true),
           () => setCopied(false),
@@ -186,7 +187,7 @@ function DraftPaper({
       {tabs && <LetterTabs part={part} site={site} set={setPart} />}
       {tabs && company && !company.email && <AddMail company={company} save={actions.save} />}
       {asset.hypothesis && <p className="st-why">{asset.hypothesis}</p>}
-      {asset.channel === "email" && (
+      {isMail(asset) && (
         <label className="st-subject">
           Tárgy
           <input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} />
@@ -250,16 +251,28 @@ function StepPaper({
   task,
   actions,
   act,
+  stay,
   busy,
 }: {
   task: Task;
   actions: DeskActions;
   act: Act;
+  /** olyan lépés, ami után ennél a cégnél maradunk, mert rögtön kész hozzá a levél */
+  stay: (call: () => Promise<boolean>) => Promise<void>;
   busy: boolean;
 }) {
   const [note, setNote] = useState("");
+  const [naming, setNaming] = useState(false);
   const c = task.company!;
   const steps = stepsOf(c);
+  if (naming)
+    return (
+      <CompanyForm
+        via={{ text: `${c.name} ajánlotta`, referrerId: c.id }}
+        save={actions.save}
+        close={() => setNaming(false)}
+      />
+    );
   return (
     <>
       <p className="st-todo">{task.todo}</p>
@@ -276,12 +289,12 @@ function StepPaper({
             key={kind}
             className={i ? undefined : "main"}
             disabled={busy}
-            onClick={() =>
-              void act(
-                () => actions.event(c.id, kind, note),
-                kind !== "nem_erdekli" && kind !== "most_nem",
-              )
-            }
+            onClick={() => {
+              if (kind === "nev") return setNaming(true);
+              const call = () => actions.event(c.id, kind, note);
+              if (kind === "ajanlast_kerunk") return void stay(call);
+              void act(call, !["nem_erdekli", "most_nem", "nem_ajanlott"].includes(kind));
+            }}
           >
             {label}
           </button>
@@ -424,6 +437,7 @@ export function Studio({
   onLane,
   onCompanies,
   onDone,
+  tip,
 }: {
   data: HubData;
   actions: DeskActions;
@@ -434,6 +448,8 @@ export function Studio({
   onLane: (lane: Offer) => void;
   onCompanies: () => void;
   onDone: () => void;
+  /** a legsürgősebb esemény vagy pályázat, ha van vele dolog */
+  tip: { text: string; go: () => void } | null;
 }) {
   const lanes = useMemo(() => {
     const today = iso(new Date());
@@ -451,6 +467,12 @@ export function Studio({
     // A pont változásával a sorrend is változhat, de ennél a cégnél maradunk.
     setKey(id);
     await actions.social(id, videos);
+    setBusy(false);
+  };
+  const stay = async (call: () => Promise<boolean>) => {
+    setBusy(true);
+    setKey(task!.key);
+    await call();
     setBusy(false);
   };
   const [out, setOut] = useState("");
@@ -568,6 +590,12 @@ export function Studio({
   );
   const asset = task?.assets[Math.min(pick, task.assets.length - 1)] ?? null;
   const lists = (
+    <>
+      {tip && (
+        <button className="st-tip" onClick={tip.go}>
+          {tip.text}
+        </button>
+      )}
     <div className="st-lists">
       {OFFERS.map((o) => (
         <button key={o} aria-pressed={o === lane} onClick={() => filter(o, "")}>
@@ -589,6 +617,7 @@ export function Studio({
         </select>
       )}
     </div>
+    </>
   );
   return (
     <section className="st" id="ma" ref={root}>
@@ -600,6 +629,7 @@ export function Studio({
             <p className="st-count">
               {queue.length === 1 ? "Egy teendő mára" : `${queue.length} teendő mára`}
               {c && <b>{tradeOf(c)}</b>}
+              {c?.via && <b>{c.via}</b>}
               {run.missed && <span role="status">{run.text}</span>}
             </p>
             <h1
@@ -710,7 +740,7 @@ export function Studio({
               <div className="st-pick" role="group" aria-label="Vázlatok">
                 {task.assets.map((a, i) => (
                   <button key={a.id} aria-pressed={a === asset} onClick={() => setPick(i)}>
-                    {i + 1}. vázlat
+                    {draftName(a, i)}
                   </button>
                 ))}
               </div>
@@ -747,7 +777,7 @@ export function Studio({
                 busy={busy}
               />
             ) : (
-              <StepPaper task={task} actions={actions} act={act} busy={busy} />
+              <StepPaper key={task.key} task={task} actions={actions} act={act} stay={stay} busy={busy} />
             )}
             {notice && (
               <p className="st-notice" role="alert">

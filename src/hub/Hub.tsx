@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { goHash, useHash } from "../lib/hash";
 import { unlockFilm } from "../poster/poster";
 import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
 import logo from "../deepfocus-logo.svg";
 import {
+  hubChance,
   hubCompanyEvent,
   hubDecide,
   hubLoad,
@@ -20,10 +21,11 @@ import { StageView } from "./StageView";
 import { Gate, GateFrame } from "./Gate";
 import { Hero } from "./Hero";
 import { LivePic } from "./LivePic";
+import { Chances } from "./Chances";
 import { Companies } from "./Companies";
 import { muted, setMuted } from "./sound";
 import { Studio, type DeskActions } from "./Studio";
-import { day, OFFER, OFFERS, type Offer } from "./work";
+import { chanceTodo, day, iso, OFFER, OFFERS, runName, type Offer } from "./work";
 import "./hub.css";
 
 const ORDER = [
@@ -51,12 +53,13 @@ const FLOW: Edge[] = [
   ["fogadas", "memoria"],
   ["memoria", "kutato"],
 ];
-/** A nézetek: a napi munka, a három külön lista, és a rendszer térképe. */
+/** A nézetek: a napi munka, a három külön lista, az események és pályázatok, és a rendszer térképe. */
 const VIEWS: [string, string][] = [
   ["", "Ma"],
   ["videok", OFFER.video],
   ["weboldalak", OFFER.web],
   ["ugynoksegek", OFFER.partner],
+  ["lehetosegek", "Lehetőség"],
   ["halozat", "Hálózat"],
 ];
 /** A listák címe. A „video” és az „ugynokseg” a hálózat egy-egy alállomása, ezért más nevet kaptak. */
@@ -149,6 +152,7 @@ export function Hub() {
       social: (id, videos) => run(() => social({ data: { id, videos } })),
       siteLook: (id, look) => run(() => siteLook({ data: { id, look } })),
       score: (id, points, note) => run(() => score({ data: { id, points, note } })),
+      chance: (id, status, who, note) => run(() => hubChance({ data: { id, status, who, note } })),
     };
   }, [refresh, decide, markSent, event, save, social, score, siteLook]);
 
@@ -259,6 +263,7 @@ function Board({
       // privát ablakban csak erre a megnyitásra szól
     }
   }, []);
+  const due = useMemo(() => chanceTodo(data.chances, iso(new Date())), [data.chances]);
   const raw = useHash();
   const hash = raw === "cegek" ? listOf(lane) : raw;
   const go = useCallback(
@@ -269,6 +274,7 @@ function Board({
     [],
   );
 
+  const menu = useRef<HTMLElement>(null);
   const node = net.nodes.find((n) => n.id === hash && n.station !== hash);
   const station = net.stations.find((s) => s.id === (node?.station ?? hash)) ?? null;
   const view = station ? "halozat" : (VIEWS.find(([id]) => id === hash)?.[0] ?? "");
@@ -288,6 +294,12 @@ function Board({
     [parallel, nodes, inner],
   );
   const nodeIds = useMemo(() => nodes.map((n) => n.id), [nodes]);
+  // Telefonon a menü sora húzható: a kiválasztott nézet mindig látszik benne.
+  useEffect(() => {
+    const el = menu.current;
+    const on = el?.querySelector<HTMLElement>("[aria-current]");
+    if (el && on) el.scrollTo({ left: on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2 });
+  }, [view]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -308,7 +320,7 @@ function Board({
         <button onClick={() => go("")} aria-label="Mai teendők">
           <img src={logo} alt="DEEPFOCUS" />
         </button>
-        <nav>
+        <nav ref={menu}>
           {VIEWS.map(([id, label]) => (
             <button
               key={id}
@@ -320,6 +332,7 @@ function Board({
               }}
             >
               {label}
+              {id === "lehetosegek" && due.length > 0 && <i aria-label={`${due.length} teendő`}>{due.length}</i>}
             </button>
           ))}
           <span className="hub-own">
@@ -346,6 +359,18 @@ function Board({
           onLane={choose}
           onCompanies={() => go(listOf(lane))}
           onDone={() => setFocus(null)}
+          tip={due[0] ? { text: due[0].text, go: () => go("lehetosegek") } : null}
+        />
+      ) : view === "lehetosegek" ? (
+        <Chances
+          data={data}
+          actions={actions}
+          notice={notice}
+          onOpen={(id, offer) => {
+            setFocus(id);
+            choose(offer);
+            go("");
+          }}
         />
       ) : LISTS[view] ? (
         <Companies
@@ -495,7 +520,7 @@ function Board({
                   {data.runs.map((r) => (
                     <li key={r.key}>
                       <div>
-                        <b>{r.key.startsWith("cegkereso-") ? "Napi cégkeresés" : r.key}</b>
+                        <b>{runName(r.key)}</b>
                         <span>{r.detail ?? ""}</span>
                       </div>
                       <em>

@@ -111,7 +111,7 @@ function Card({ c, today, open }: { c: HubCompany; today: string; open: () => vo
         <span className={late ? "late" : undefined}>
           {c.nextAt && c.status !== "elveszett"
             ? `${c.nextStep || "Teendő"}, ${c.nextAt === today ? "ma" : day(c.nextAt)}`
-            : (c.industry ?? STATUS[c.status] ?? c.status)}
+            : (c.via ?? c.industry ?? STATUS[c.status] ?? c.status)}
         </span>
       </button>
     </li>

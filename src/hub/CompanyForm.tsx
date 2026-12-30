@@ -1,9 +1,8 @@
 import { useState } from "react";
-import type { HubCompany, HubCompanyForm } from "../lib/hub/types";
+import { TEAM, type HubCompany, type HubCompanyForm } from "../lib/hub/types";
 import { iconFor, ICONS } from "./iconset";
 import { central, OFFER, OFFERS, type Offer } from "./work";
 
-const OWNERS = ["Zoli", "Tamás", "Adrián"];
 export const formOf = (offer: Offer, c?: HubCompany): HubCompanyForm => ({
   ...(c ? { id: c.id } : {}),
   name: c?.name ?? "",
@@ -24,16 +23,22 @@ export const formOf = (offer: Offer, c?: HubCompany): HubCompanyForm => ({
 export function CompanyForm({
   company,
   offer = "video",
+  via,
   save,
   close,
 }: {
   company?: HubCompany;
   /** új cégnél az a lista, amelyikről felveszik */
   offer?: Offer;
+  /** új cégnél: ki ajánlotta, vagy melyik eseményen találkoztunk; ilyenkor rögtön levél is készül */
+  via?: { text: string; referrerId?: string; metAt?: string };
   save: (form: HubCompanyForm) => Promise<boolean>;
   close: () => void;
 }) {
-  const [f, setF] = useState(() => formOf(offer, company));
+  const [f, setF] = useState<HubCompanyForm>(() => ({
+    ...formOf(offer, company),
+    ...(via ? { topic: "", ...(via.referrerId ? { referrerId: via.referrerId } : { metAt: via.metAt! }) } : {}),
+  }));
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
   const auto = iconFor(`${f.industry} ${f.name}`);
@@ -66,12 +71,14 @@ export function CompanyForm({
         if (ok) close();
       }}
     >
+      {via && <p className="co-via">{via.text}</p>}
       {field("name", "Cég neve")}
       {field("contactName", "Kivel beszélünk")}
       {field("industry", "Mivel foglalkozik")}
       {field("website", "Weboldal", "url")}
       {field("email", "E-mail", "email")}
       {field("phone", "Telefon", "tel")}
+      {via && field("topic", via.referrerId ? "Mire lenne szükségük" : "Miről beszéltetek")}
       <label>
         Melyik listára
         <select value={f.offer} onChange={(e) => setF({ ...f, offer: e.target.value as Offer })}>
@@ -86,13 +93,13 @@ export function CompanyForm({
         Kié a feladat
         <select value={f.owner} onChange={(e) => setF({ ...f, owner: e.target.value })}>
           <option value="">Még senkié</option>
-          {OWNERS.map((o) => (
+          {TEAM.map((o) => (
             <option key={o}>{o}</option>
           ))}
         </select>
       </label>
-      {field("nextStep", "Következő teendő")}
-      {field("nextAt", "Mikor", "date")}
+      {!via && field("nextStep", "Következő teendő")}
+      {!via && field("nextAt", "Mikor", "date")}
       <div className="ic">
         <span>Tárgy a képen</span>
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -120,7 +127,7 @@ export function CompanyForm({
         )}
       </div>
       {f.email.trim() && !central(f.email) && <Consent on={Boolean(f.consent)} set={(consent) => setF({ ...f, consent })} />}
-      {!company && (
+      {!company && !via && (
         <label className="hub-check">
           <input
             type="checkbox"
@@ -132,7 +139,7 @@ export function CompanyForm({
       )}
       <div className="st-btns">
         <button className="main" disabled={busy || !f.name.trim()}>
-          Mentés
+          {via ? "Mentés, és kész a levél" : "Mentés"}
         </button>
         <button type="button" onClick={close}>
           Mégse

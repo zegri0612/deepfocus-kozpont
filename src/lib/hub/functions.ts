@@ -1,5 +1,5 @@
 import { API } from "../../config";
-import type { CompanyEvent, HubCompanyForm, HubData, HubResult } from "./types";
+import type { ChanceStatus, CompanyEvent, HubCompanyForm, HubData, HubResult } from "./types";
 
 /** A zárt rész a Supabase-ben fut. Belépéskor aláírt jegyet ad, azt kell minden kéréshez csatolni. */
 const KEY = "df_kozpont";
@@ -65,6 +65,11 @@ export const hubScore = ({
 }: {
   data: { id: string; points: Record<string, number>; note: string };
 }): Done => call("score", data);
+export const hubChance = ({
+  data,
+}: {
+  data: { id: string; status: ChanceStatus; who: string[]; note: string };
+}): Done => call("chance", data);
 export const hubCompanyEvent = ({
   data,
 }: {

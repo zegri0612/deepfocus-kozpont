@@ -889,10 +889,17 @@
 }
 @media (max-width: 560px) {
   .hub .hub-top nav {
+    flex-wrap: nowrap;
     gap: 0 14px;
+    width: 100vw;
+    margin-inline: -16px;
+    padding: 0 16px 3px;
+    overflow-x: auto;
+    scrollbar-width: none;
     font-size: 14px;
+    white-space: nowrap;
   }
-  /* telefonon a hang és a kilépés a logó mellé kerül, így a nézetek egy sorban elférnek */
+  /* telefonon a hang és a kilépés a logó mellé kerül, a nézetek sora pedig ujjal húzható */
   .hub .hub-own {
     display: flex;
     gap: 14px;
