@@ -95,6 +95,8 @@ export type HubCompanyForm = {
   known: boolean;
   /** melyik listán van: videó vagy weboldal kell neki */
   offer: "video" | "web";
+  /** névre szóló címnél: hozzájárult, hogy írjunk neki */
+  consent?: boolean;
   /** üres, ha az oldal válasszon */
   icon: string;
 };

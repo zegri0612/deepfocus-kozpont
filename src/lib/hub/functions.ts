@@ -54,6 +54,12 @@ export const hubSocial = ({ data }: { data: { id: string; videos: number | null 
   call("social", data);
 export const hubSiteLook = ({ data }: { data: { id: string; look: "elavult" | "kozepes" | "szep" } }): Done =>
   call("siteLook", data);
+/** A cég weboldalának képe, ha készült. */
+export const hubShot = async (id: string): Promise<string | null> => {
+  const r = await call<HubResult<{ shot: string | null }>>("shot", { id });
+  if (!r.ok) throw new Error("nincs kép");
+  return r.shot;
+};
 export const hubScore = ({
   data,
 }: {

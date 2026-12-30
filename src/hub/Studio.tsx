@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CompanyEvent, HubAsset, HubCompanyForm, HubData } from "../lib/hub/types";
-import { CompanyForm } from "./CompanyForm";
+import { hubShot } from "../lib/hub/functions";
+import type { CompanyEvent, HubAsset, HubCompany, HubCompanyForm, HubData } from "../lib/hub/types";
+import { CompanyForm, Consent, formOf } from "./CompanyForm";
 import { PosterView } from "./PosterView";
 import { applyOwn, ownOf, ScorePaper } from "./ScorePaper";
 import { sound } from "./sound";
 import type { Studio as Engine } from "./scene";
-import { BLANK, buildQueue, CHANNEL, iso, byTrade, OFFER, OFFERS, openLook, openSocial, PART, runNote, STEPS, tradeOf, web, type Offer, type Task } from "./work";
+import { BLANK, buildQueue, CHANNEL, iso, byTrade, central, OFFER, OFFERS, openLook, openSocial, PART, runNote, STEPS, tradeOf, web, type Offer, type Task } from "./work";
 import "./studio.css";
 
 export type DeskActions = {
@@ -89,8 +90,63 @@ function Copy({ asset, subject, body }: { asset: HubAsset; subject: string; body
   );
 }
 
+/** Ha a kereső nem talált címet, itt lehet beírni, amit ti találtatok. */
+function AddMail({ company, save }: { company: HubCompany; save: DeskActions["save"] }) {
+  const [email, setEmail] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const named = email.includes("@") && !central(email);
+  return (
+    <form
+      className="st-mail"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        await save({ ...formOf(company.offer, company), email: email.trim(), consent: named && consent });
+        setBusy(false);
+      }}
+    >
+      <label className="st-subject">
+        Nincs meg az e-mail-címük. Írd be:
+        <input type="email" required value={email} maxLength={200} onChange={(e) => setEmail(e.target.value)} />
+      </label>
+      <button disabled={busy || !email.trim()}>Mentés</button>
+      {named && <Consent on={consent} set={setConsent} />}
+    </form>
+  );
+}
+
+/** A weboldaluk, ahogy a kereső látta. */
+function SiteShot({ company }: { company: HubCompany }) {
+  const [shot, setShot] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    hubShot(company.id).then(
+      (s) => live && setShot(s),
+      () => live && setShot(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [company.id]);
+  return (
+    <div className="st-site">
+      {shot && <img src={shot} alt={`${company.name} weboldala`} />}
+      <p className="st-why" role="status">
+        {shot === undefined ? "Töltöm a képet." : shot === null ? "Erről az oldalról nem készült kép." : "Így látta a kereső."}{" "}
+        {company.website && (
+          <a href={company.website} target="_blank" rel="noreferrer">
+            Megnyitom az oldalukat
+          </a>
+        )}
+      </p>
+    </div>
+  );
+}
+
 function DraftPaper({
   asset,
+  company,
   offer,
   more,
   actions,
@@ -98,6 +154,7 @@ function DraftPaper({
   busy,
 }: {
   asset: HubAsset;
+  company: HubCompany | null;
   offer: "video" | "web";
   /** van-e a cégnek másik vázlata is */
   more: boolean;
@@ -107,7 +164,7 @@ function DraftPaper({
 }) {
   const [body, setBody] = useState(asset.body);
   const [subject, setSubject] = useState(asset.subject ?? "");
-  const [picture, setPicture] = useState(false);
+  const [part, setPart] = useState<LetterPart>("szoveg");
   const approved =
     asset.approval === "jovahagyva" &&
     body.trim() === asset.body.trim() &&
@@ -116,16 +173,18 @@ function DraftPaper({
   const sent = async () => (approved || (await approve())) && (await actions.sent(asset.id));
   const written = asset.channel === "email" || asset.channel === "linkedin" || !asset.companyId;
   const tabs = asset.channel === "email" && asset.company !== null;
-  if (tabs && picture)
+  const site = company?.offer === "web" && company.website !== null;
+  if (tabs && part !== "szoveg")
     return (
       <>
-        <LetterTabs picture={picture} set={setPicture} />
-        <PosterView title={subject} name={asset.company!} offer={offer} />
+        <LetterTabs part={part} site={site} set={setPart} />
+        {part === "kep" ? <PosterView title={subject} name={asset.company!} offer={offer} /> : <SiteShot company={company!} />}
       </>
     );
   return (
     <>
-      {tabs && <LetterTabs picture={picture} set={setPicture} />}
+      {tabs && <LetterTabs part={part} site={site} set={setPart} />}
+      {tabs && company && !company.email && <AddMail company={company} save={actions.save} />}
       {asset.hypothesis && <p className="st-why">{asset.hypothesis}</p>}
       {asset.channel === "email" && (
         <label className="st-subject">
@@ -171,16 +230,18 @@ function DraftPaper({
   );
 }
 
-/** A levél két fele: a szöveg és a mozgó kép. */
-function LetterTabs({ picture, set }: { picture: boolean; set: (v: boolean) => void }) {
+type LetterPart = "szoveg" | "kep" | "oldal";
+/** A levél szövege és mozgó képe; weboldal-ajánlatnál a cég mostani oldala is. */
+function LetterTabs({ part, site, set }: { part: LetterPart; site: boolean; set: (v: LetterPart) => void }) {
+  const tabs: [LetterPart, string][] = [["szoveg", "Szöveg"], ["kep", "Kép"]];
+  if (site) tabs.push(["oldal", "Az oldaluk"]);
   return (
     <div className="st-pick" role="group" aria-label="A levél részei">
-      <button aria-pressed={!picture} onClick={() => set(false)}>
-        Szöveg
-      </button>
-      <button aria-pressed={picture} onClick={() => set(true)}>
-        Kép
-      </button>
+      {tabs.map(([id, label]) => (
+        <button key={id} aria-pressed={part === id} onClick={() => set(id)}>
+          {label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -344,6 +405,11 @@ const LOOKS: [string, "elavult" | "kozepes" | "szep"][] = [
   ["Közepes", "kozepes"],
   ["Szép", "szep"],
 ];
+
+const lookOf = (c: HubCompany) => {
+  const p = c.parts.find((x) => x.key === "kinezet");
+  return p?.known ? (p.points >= p.max ? "elavult" : p.points > 0 ? "kozepes" : "szep") : null;
+};
 
 const EMPTY: Task[] = [
   { key: "kesz", icon: "torta", title: "", todo: "", company: null, assets: [] },
@@ -599,18 +665,19 @@ export function Studio({
                 ))}
               </ul>
             )}
-            {c && openLook(c) && (
+            {c && c.offer === "web" && c.status === "uj" && !c.exclude && (
               <div className="st-ask" role="group" aria-label="A weboldaluk kinézete">
                 <span>
-                  Nézd meg az{" "}
+                  {openLook(c) ? "Nézd meg az " : "Az "}
                   <a href={c.website ?? undefined} target="_blank" rel="noreferrer">
-                    oldalukat
+                    oldaluk{openLook(c) ? "at" : ""}
                   </a>
-                  . Milyen?
+                  {openLook(c) ? ". Milyen?" : " szerintünk:"}
                 </span>
                 {LOOKS.map(([label, look]) => (
                   <button
                     key={look}
+                    aria-pressed={look === lookOf(c)}
                     disabled={busy}
                     onClick={() => {
                       setKey(c.id);
@@ -672,6 +739,7 @@ export function Studio({
               <DraftPaper
                 key={asset.id}
                 asset={asset}
+                company={c}
                 offer={c?.offer ?? "video"}
                 more={task.assets.length > 1}
                 actions={actions}

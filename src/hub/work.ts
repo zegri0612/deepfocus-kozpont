@@ -23,7 +23,7 @@ export const PART: Record<string, string> = {
   mozdul: "Most mozdul valami",
   kinezet: "Elavult a kinézete",
   mobil: "Nincs telefonos nézete",
-  kora: "Régi az oldal",
+  kora: "Régi technika",
   lepes: "Nem lehet rajta továbblépni",
 };
 /** Üres pontozólap annak, akiről a kereső nem tud semmit, például egy kézzel felvett ismerősnek. */
@@ -39,12 +39,12 @@ export const BLANK = {
     ["mozdul", 15],
   ]),
   web: blank([
-    ["arszint", 20],
-    ["meret", 10],
-    ["kinezet", 20],
+    ["kinezet", 40],
     ["mobil", 20],
-    ["kora", 15],
-    ["lepes", 15],
+    ["lepes", 10],
+    ["kora", 5],
+    ["arszint", 15],
+    ["meret", 10],
   ]),
 };
 export const CHANNEL: Record<string, string> = {
@@ -98,6 +98,11 @@ export const day = (v: string) =>
     month: "long",
     day: "numeric",
   });
+/** Általános céges cím, nem egy ember neve. Ugyanez a szabály él a zárt részben is. */
+export const central = (mail: string) =>
+  /^(info|iroda|hello|kapcsolat|contact|marketing|sales|office|ugyfelszolgalat|recepcio|reception|reservations?|booking|titkarsag|ertekesites|rendeles|szerviz|bolt|shop|store|webshop|showroom|studio|hotel|foglalas)[0-9]*@/i.test(
+    mail.trim(),
+  );
 export const web = (v: string) => v.replace(/^https?:\/\/(www\.)?|\/$/g, "");
 export const iconOf = (c: HubCompany | null, channel?: string) =>
   c ? (c.icon && ICONS[c.icon] ? c.icon : iconFor(`${c.industry ?? ""} ${c.name}`)) : channel === "hirdetes" ? "mikrofon" : "laptop";
@@ -126,17 +131,15 @@ export const ALL = "mind";
 /** Akinek jól néz ki az oldala, annak nem ajánlunk újat. */
 const pretty = (c: HubCompany) =>
   c.offer === "web" && c.parts.some((p) => p.key === "kinezet" && p.known && p.points === 0);
-/** Egyelőre csak e-mailben keresünk meg céget, ezért cím nélkül nincs vele teendő. Ismerősnek más úton is írhatunk. */
-const reachable = (c: HubCompany) => Boolean(c.email) || c.warmth === "ismeros";
 export function tabOf(c: HubCompany): Tab {
   if (["folyamatban", "valaszolt", "megbeszeles", "ajanlat", "kesobb", "csend"].includes(c.status))
     return "folyamatban";
   if (c.status !== "uj") return "tobbi";
   if (c.warmth === "ismeros") return "ismeros";
-  if (!reachable(c) || pretty(c)) return "tobbi";
+  if (pretty(c)) return "tobbi";
   if (c.offer === "web") {
     const score = c.score ?? 0;
-    return score >= WEB_GOOD || (openLook(c) && score >= WEB_HOPEFUL) ? "jo" : score >= WEB_HOPEFUL ? "tartalek" : "tobbi";
+    return score >= (openLook(c) ? WEB_HOPEFUL : WEB_GOOD) ? "jo" : score >= WEB_HOPEFUL ? "tartalek" : "tobbi";
   }
   if ((c.score ?? 0) >= GOOD || (openSocial(c) && c.score! >= HOPEFUL)) return "jo";
   return c.score === null || c.score >= RESERVE ? "tartalek" : "tobbi";
@@ -181,7 +184,9 @@ export function buildQueue(data: HubData, today: string, focus: string | null, o
           ? `${assets.length} vázlat közül választhatsz`
           : a.approval === "jovahagyva"
             ? "Jóváhagyva, küldheted"
-            : "Kész a szöveg, nézd át"
+            : c && !c.email && a.channel === "email"
+              ? "Cím kell hozzá"
+              : "Kész a szöveg, nézd át"
         : c!.nextAt && c!.nextAt <= today
           ? `${c!.nextStep || "Teendő"}${late ? `, ${day(c!.nextAt)} óta vár` : ""}`
           : c!.nextStep || (c!.status === "uj" ? "Új cég, még nincs szöveg" : "Nincs mai teendő"),

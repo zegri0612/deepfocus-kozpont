@@ -1,10 +1,10 @@
 import { useState } from "react";
 import type { HubCompany, HubCompanyForm } from "../lib/hub/types";
 import { iconFor, ICONS } from "./iconset";
-import { OFFER, OFFERS, type Offer } from "./work";
+import { central, OFFER, OFFERS, type Offer } from "./work";
 
 const OWNERS = ["Zoli", "Tamás", "Adrián"];
-const formOf = (offer: Offer, c?: HubCompany): HubCompanyForm => ({
+export const formOf = (offer: Offer, c?: HubCompany): HubCompanyForm => ({
   ...(c ? { id: c.id } : {}),
   name: c?.name ?? "",
   website: c?.website ?? "",
@@ -119,6 +119,7 @@ export function CompanyForm({
           </ul>
         )}
       </div>
+      {f.email.trim() && !central(f.email) && <Consent on={Boolean(f.consent)} set={(consent) => setF({ ...f, consent })} />}
       {!company && (
         <label className="hub-check">
           <input
@@ -138,5 +139,15 @@ export function CompanyForm({
         </button>
       </div>
     </form>
+  );
+}
+
+/** Névre szóló címnél jelöljük, hogy az illető hozzájárult-e a levélhez. Enélkül a levél nem jelölhető elküldöttnek. */
+export function Consent({ on, set }: { on: boolean; set: (v: boolean) => void }) {
+  return (
+    <label className="hub-check">
+      <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} />
+      Névre szóló cím, és hozzájárult, hogy írjunk neki
+    </label>
   );
 }
