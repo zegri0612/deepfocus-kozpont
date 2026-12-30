@@ -93,6 +93,8 @@ export type HubCompanyForm = {
   nextStep: string;
   nextAt: string;
   known: boolean;
+  /** melyik listán van: videó vagy weboldal kell neki */
+  offer: "video" | "web";
   /** üres, ha az oldal válasszon */
   icon: string;
 };

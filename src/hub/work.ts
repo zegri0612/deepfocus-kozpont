@@ -1,6 +1,6 @@
 import type { CompanyEvent, HubAsset, HubCompany, HubData, HubRun, HubScorePart } from "../lib/hub/types";
 import { HOPEFUL, TRIAL_END, WEB_GOOD, WEB_HOPEFUL } from "../lib/finder/limits";
-import { iconFor, ICONS } from "./iconset";
+import { iconFor, ICONS, TRADES } from "./iconset";
 
 /** A napi munka logikája: mi kerül a Műterembe, milyen sorrendben, és mi következhet utána. */
 export const GOOD = 70;
@@ -11,6 +11,8 @@ const open = (c: HubCompany, key: string) =>
 export const openSocial = (c: HubCompany) => open(c, "keves_video");
 export const openLook = (c: HubCompany) => open(c, "kinezet");
 export const OFFER = { video: "Videó", web: "Weboldal" } as const;
+export type Offer = keyof typeof OFFER;
+export const OFFERS = ["video", "web"] as const;
 
 export const PART: Record<string, string> = {
   arszint: "Árszint",
@@ -48,7 +50,6 @@ export const BLANK = {
 export const CHANNEL: Record<string, string> = {
   email: "E-mail",
   linkedin: "LinkedIn-üzenet",
-  telefon: "Hívásvázlat",
   ismeros: "Üzenet ismerősnek",
   partner: "Üzenet partnernek",
   poszt: "Poszt",
@@ -101,6 +102,18 @@ export const web = (v: string) => v.replace(/^https?:\/\/(www\.)?|\/$/g, "");
 export const iconOf = (c: HubCompany | null, channel?: string) =>
   c ? (c.icon && ICONS[c.icon] ? c.icon : iconFor(`${c.industry ?? ""} ${c.name}`)) : channel === "hirdetes" ? "mikrofon" : "laptop";
 
+const TRADE = new Map(TRADES.flatMap(([name, icons]) => icons.map((i) => [i, name] as const)));
+export const tradeOf = (c: HubCompany) => TRADE.get(iconOf(c)) ?? "Egyéb üzlet";
+/** Szakmánként csoportosít, a szakmák rögzített sorrendjében. Üres szakma nem jelenik meg. */
+export const byTrade = <T,>(list: T[], of: (item: T) => HubCompany | null): [string, T[]][] =>
+  TRADES.map(([name]): [string, T[]] => [
+    name,
+    list.filter((item) => {
+      const c = of(item);
+      return c && tradeOf(c) === name;
+    }),
+  ]).filter(([, items]) => items.length);
+
 export type Tab = "jo" | "tartalek" | "folyamatban" | "ismeros" | "tobbi";
 export const TABS: [Tab, string][] = [
   ["jo", "Keressük meg"],
@@ -109,11 +122,18 @@ export const TABS: [Tab, string][] = [
   ["tartalek", "Tartalék"],
   ["tobbi", "A többi"],
 ];
+export const ALL = "mind";
+/** Akinek jól néz ki az oldala, annak nem ajánlunk újat. */
+const pretty = (c: HubCompany) =>
+  c.offer === "web" && c.parts.some((p) => p.key === "kinezet" && p.known && p.points === 0);
+/** Egyelőre csak e-mailben keresünk meg céget, ezért cím nélkül nincs vele teendő. Ismerősnek más úton is írhatunk. */
+const reachable = (c: HubCompany) => Boolean(c.email) || c.warmth === "ismeros";
 export function tabOf(c: HubCompany): Tab {
   if (["folyamatban", "valaszolt", "megbeszeles", "ajanlat", "kesobb", "csend"].includes(c.status))
     return "folyamatban";
   if (c.status !== "uj") return "tobbi";
   if (c.warmth === "ismeros") return "ismeros";
+  if (!reachable(c) || pretty(c)) return "tobbi";
   if (c.offer === "web") {
     const score = c.score ?? 0;
     return score >= WEB_GOOD || (openLook(c) && score >= WEB_HOPEFUL) ? "jo" : score >= WEB_HOPEFUL ? "tartalek" : "tobbi";
@@ -134,16 +154,21 @@ export type Task = {
 };
 
 const waits = (a: HubAsset) =>
-  a.approval === "var" || (a.approval === "jovahagyva" && !a.sentAt && a.companyId !== null);
+  a.channel !== "telefon" &&
+  (a.approval === "var" || (a.approval === "jovahagyva" && !a.sentAt && a.companyId !== null));
 
-/** A két lista máshogy pontoz, ezért a sorrendhez a saját küszöbükhöz mérjük őket. */
-const rank = (c: HubCompany | null) => (c?.score ?? 0) / (c?.offer === "web" ? WEB_GOOD : GOOD);
-
-/** A mai sor: előbb ami esedékes, aztán a kész vázlatok, végül a legjobb új cégek. */
-export function buildQueue(data: HubData, today: string, focus: string | null): Task[] {
+/** A mai sor egy listára, videóra vagy weboldalra: előbb ami esedékes, aztán a kész vázlatok, végül a legjobb új cégek. */
+export function buildQueue(data: HubData, today: string, focus: string | null, offer: Offer): Task[] {
+  const companies = data.companies.filter((c) => c.offer === offer);
   const byId = new Map(data.companies.map((c) => [c.id, c]));
   const early = (s: string | null | undefined) => !s || s === "uj" || s === "folyamatban";
-  const drafts = data.assets.filter((a) => waits(a) && early(a.companyStatus));
+  // Ami nem céghez készült, az a videós sorban van.
+  const drafts = data.assets.filter(
+    (a) => {
+      const c = a.companyId ? byId.get(a.companyId) : undefined;
+      return waits(a) && early(a.companyStatus) && (c?.offer ?? "video") === offer && !(c && pretty(c));
+    },
+  );
   const task = (c: HubCompany | null, assets: HubAsset[]): Task => {
     const a = assets[0];
     const late = c?.nextAt && c.nextAt < today;
@@ -156,9 +181,7 @@ export function buildQueue(data: HubData, today: string, focus: string | null): 
           ? `${assets.length} vázlat közül választhatsz`
           : a.approval === "jovahagyva"
             ? "Jóváhagyva, küldheted"
-            : a.channel === "telefon"
-              ? "Hívd fel őket"
-              : "Kész a szöveg, nézd át"
+            : "Kész a szöveg, nézd át"
         : c!.nextAt && c!.nextAt <= today
           ? `${c!.nextStep || "Teendő"}${late ? `, ${day(c!.nextAt)} óta vár` : ""}`
           : c!.nextStep || (c!.status === "uj" ? "Új cég, még nincs szöveg" : "Nincs mai teendő"),
@@ -176,8 +199,8 @@ export function buildQueue(data: HubData, today: string, focus: string | null): 
   };
   const draftsOf = (id: string) => drafts.filter((a) => a.companyId === id);
   const picked = focus ? byId.get(focus) : undefined;
-  if (picked) add(picked, draftsOf(picked.id));
-  data.companies
+  if (picked?.offer === offer) add(picked, draftsOf(picked.id));
+  companies
     .filter((c) => c.nextAt && c.nextAt <= today && !["elveszett", "ugyfel"].includes(c.status))
     .sort((a, b) => a.nextAt!.localeCompare(b.nextAt!))
     .forEach((c) => add(c, draftsOf(c.id)));
@@ -185,9 +208,9 @@ export function buildQueue(data: HubData, today: string, focus: string | null): 
     .map((a) => [a.companyId ? (byId.get(a.companyId) ?? null) : null, a] as const)
     // Akit már megkerestünk, annak a másik vázlata a következő teendő napjáig pihen.
     .filter(([c]) => !c?.nextAt || c.nextAt <= today)
-    .sort((a, b) => rank(b[0]) - rank(a[0]))
+    .sort((a, b) => (b[0]?.score ?? 0) - (a[0]?.score ?? 0))
     .forEach(([c, a]) => add(c, c ? draftsOf(c.id) : [a]));
-  data.companies
+  companies
     .filter((c) => tabOf(c) === "jo" && !c.nextAt)
     .slice(0, 5)
     .forEach((c) => add(c, []));
@@ -203,12 +226,9 @@ function expected(now: Date, kind: string): string {
 }
 
 type Note = { text: string; bad: boolean; missed?: boolean };
-/** A két napi keresés állapota egy-egy mondatban. */
-export const runNotes = (runs: HubRun[]): Note[] => [
-  runNote(runs, "cegkereso", "videós"),
-  runNote(runs, "webkereso", "weboldalas"),
-];
-function runNote(runs: HubRun[], kind: "cegkereso" | "webkereso", name: string): Note {
+/** A lista napi keresésének állapota egy mondatban. */
+export function runNote(runs: HubRun[], offer: Offer): Note {
+  const [kind, name] = offer === "web" ? ["webkereso", "weboldalas"] : ["cegkereso", "videós"];
   const last = runs
     .filter((r) => r.key.startsWith(`${kind}-`))
     .reduce<HubRun | null>((a, r) => (!a || r.key > a.key ? r : a), null);

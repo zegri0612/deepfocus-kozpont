@@ -23,7 +23,7 @@ import { LivePic } from "./LivePic";
 import { Companies } from "./Companies";
 import { muted, setMuted } from "./sound";
 import { Studio, type DeskActions } from "./Studio";
-import { day } from "./work";
+import { day, OFFER, type Offer } from "./work";
 import "./hub.css";
 
 const ORDER = [
@@ -51,12 +51,24 @@ const FLOW: Edge[] = [
   ["fogadas", "memoria"],
   ["memoria", "kutato"],
 ];
-/** A három nézet: a napi munka, a cégek, és a rendszer térképe. */
+/** A nézetek: a napi munka, a két külön lista, és a rendszer térképe. */
 const VIEWS: [string, string][] = [
   ["", "Ma"],
-  ["cegek", "Cégek"],
+  ["videok", OFFER.video],
+  ["weboldalak", OFFER.web],
   ["halozat", "Hálózat"],
 ];
+/** A két lista címe. A „video” a hálózat egyik alállomása, ezért más nevet kaptak. */
+const LISTS: Record<string, Offer> = { videok: "video", weboldalak: "web" };
+const listOf = (o: Offer) => (o === "web" ? "weboldalak" : "videok");
+const LANE = "df_lista";
+const savedLane = (): Offer => {
+  try {
+    return localStorage.getItem(LANE) === "web" ? "web" : "video";
+  } catch {
+    return "video";
+  }
+};
 const STATUS: Record<HubNode["status"], string> = {
   live: "Már működik",
   buildable: "Megépítésre vár",
@@ -235,7 +247,18 @@ function Board({
   useEffect(() => unlockFilm(net.film), [net.film]);
   const [focus, setFocus] = useState<string | null>(null);
   const [silent, setSilent] = useState(muted);
-  const hash = useHash();
+  /** Videó vagy weboldal: a két lista mindenhol külön látszik, és a választást megjegyezzük. */
+  const [lane, setLane] = useState<Offer>(savedLane);
+  const choose = useCallback((o: Offer) => {
+    setLane(o);
+    try {
+      localStorage.setItem(LANE, o);
+    } catch {
+      // privát ablakban csak erre a megnyitásra szól
+    }
+  }, []);
+  const raw = useHash();
+  const hash = raw === "cegek" ? listOf(lane) : raw;
   const go = useCallback(
     (to: string) => {
       goHash(to);
@@ -290,6 +313,7 @@ function Board({
               aria-current={id === view || undefined}
               onClick={() => {
                 setFocus(null);
+                if (LISTS[id]) choose(LISTS[id]);
                 go(id);
               }}
             >
@@ -314,16 +338,21 @@ function Board({
           actions={actions}
           focus={focus}
           notice={notice}
-          onCompanies={() => go("cegek")}
+          lane={lane}
+          onLane={choose}
+          onCompanies={() => go(listOf(lane))}
           onDone={() => setFocus(null)}
         />
-      ) : view === "cegek" ? (
+      ) : LISTS[view] ? (
         <Companies
+          key={view}
+          offer={LISTS[view]}
           data={data}
           actions={actions}
           notice={notice}
           onOpen={(id) => {
             setFocus(id);
+            choose(LISTS[view]!);
             go("");
           }}
         />

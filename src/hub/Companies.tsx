@@ -3,48 +3,51 @@ import { STATUS, type HubCompany, type HubData } from "../lib/hub/types";
 import { CompanyForm } from "./CompanyForm";
 import { ICONS } from "./iconset";
 import type { DeskActions } from "./Studio";
-import { day, iconOf, iso, OFFER, runNotes, TABS, tabOf, type Tab } from "./work";
+import { ALL, byTrade, day, iconOf, iso, runNote, TABS, tabOf, type Offer, type Tab } from "./work";
 import "./studio.css";
 
-/** Minden cég egy színes kártya, azzal a tárggyal, amit árul. Kattintásra a Műteremben nyílik meg. */
+const TITLE = { video: "Akinek videó kell", web: "Akinek weboldal kell" };
+
+/** Egy lista cégei szakmák szerint. A kártyán az a tárgy áll, amit árulnak; kattintásra a Műteremben nyílik meg. */
 export function Companies({
+  offer,
   data,
   actions,
   notice,
   onOpen,
 }: {
+  offer: Offer;
   data: HubData;
   actions: DeskActions;
   notice: string;
   onOpen: (id: string) => void;
 }) {
   const today = iso(new Date());
-  const [tab, setTab] = useState<Tab | null>(null);
-  const [offer, setOffer] = useState<"video" | "web" | null>(null);
+  const [tab, setTab] = useState<Tab | typeof ALL | null>(null);
+  const [trade, setTrade] = useState("");
   const [adding, setAdding] = useState(false);
-  const groups = useMemo(() => {
-    const g = new Map<Tab, HubCompany[]>(TABS.map(([t]) => [t, []]));
-    for (const c of data.companies) if (!offer || c.offer === offer) g.get(tabOf(c))!.push(c);
-    return g;
+  const { all, groups } = useMemo(() => {
+    const all = data.companies.filter((c) => c.offer === offer);
+    const groups = new Map<Tab, HubCompany[]>(TABS.map(([t]) => [t, []]));
+    for (const c of all) groups.get(tabOf(c))!.push(c);
+    return { all, groups };
   }, [data.companies, offer]);
   const current = tab ?? TABS.find(([t]) => groups.get(t)!.length)?.[0] ?? "jo";
-  const list = groups.get(current)!;
-  const count = (o: "video" | "web") => data.companies.filter((c) => c.offer === o).length;
+  const list = current === ALL ? all : groups.get(current)!;
+  const trades = byTrade(list, (c) => c);
+  const picked = trades.some(([name]) => name === trade) ? trade : "";
+  const run = runNote(data.runs, offer);
   return (
     <section className="hub-wrap co">
       <div className="co-top">
-        <h1>Cégek</h1>
+        <h1>{TITLE[offer]}</h1>
         {!adding && (
           <button className="hub-btn main" onClick={() => setAdding(true)}>
             Cég vagy ismerős felvétele
           </button>
         )}
       </div>
-      {runNotes(data.runs).map((run) => (
-        <p key={run.text} className={run.bad ? "co-run bad" : "co-run"}>
-          {run.text}
-        </p>
-      ))}
+      <p className={run.bad ? "co-run bad" : "co-run"}>{run.text}</p>
       {notice && (
         <p className="hub-notice" role="alert">
           {notice}
@@ -52,57 +55,65 @@ export function Companies({
       )}
       {adding && (
         <div className="co-new">
-          <CompanyForm save={actions.save} close={() => setAdding(false)} />
+          <CompanyForm offer={offer} save={actions.save} close={() => setAdding(false)} />
         </div>
       )}
-      <div className="co-offer" role="group" aria-label="Mit ajánlunk nekik">
-        <button aria-pressed={!offer} onClick={() => setOffer(null)}>
-          Mind
-        </button>
-        {(["video", "web"] as const).map((o) => (
-          <button key={o} aria-pressed={offer === o} onClick={() => setOffer(o)}>
-            {OFFER[o]} <i>{count(o)}</i>
-          </button>
-        ))}
-      </div>
       <div className="co-tabs">
-        {TABS.map(([t, label]) => (
-          <button key={t} aria-pressed={t === current} onClick={() => setTab(t)}>
-            {label} <i>{groups.get(t)!.length}</i>
-          </button>
-        ))}
+        {[...TABS.map(([t, label]) => [t, label, groups.get(t)!.length] as const), [ALL, "Összes", all.length] as const].map(
+          ([t, label, n]) => (
+            <button key={t} aria-pressed={t === current} onClick={() => setTab(t)}>
+              {label} <i>{n}</i>
+            </button>
+          ),
+        )}
       </div>
-      {list.length ? (
-        <ul className="co-grid">
-          {list.map((c) => {
-            const icon = iconOf(c);
-            const late = c.nextAt && c.nextAt <= today && c.status !== "elveszett";
-            return (
-              <li key={c.id}>
-                <button style={{ background: ICONS[icon]!.bg }} onClick={() => onOpen(c.id)}>
-                  <img
-                    src={`hub/ikon/${icon}.webp`}
-                    alt=""
-                    loading="lazy"
-                    width={400}
-                    height={400}
-                  />
-                  {c.score !== null && <strong>{c.score}</strong>}
-                  {c.offer === "web" && <em>Weboldal</em>}
-                  <b>{c.name}</b>
-                  <span className={late ? "late" : undefined}>
-                    {c.nextAt && c.status !== "elveszett"
-                      ? `${c.nextStep || "Teendő"}, ${c.nextAt === today ? "ma" : day(c.nextAt)}`
-                      : (c.industry ?? STATUS[c.status] ?? c.status)}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="hub-empty">Ebben a csoportban még nincs cég.</p>
+      {trades.length > 1 && (
+        <div className="co-trades" role="group" aria-label="Szakma">
+          <button aria-pressed={!picked} onClick={() => setTrade("")}>
+            Minden szakma
+          </button>
+          {trades.map(([name, items]) => (
+            <button key={name} aria-pressed={name === picked} onClick={() => setTrade(name)}>
+              {name} <i>{items.length}</i>
+            </button>
+          ))}
+        </div>
       )}
+      {trades
+        .filter(([name]) => !picked || name === picked)
+        .map(([name, items]) => (
+          <section key={name} className="co-row">
+            <div>
+              <h2>{name}</h2>
+              <p>{items.length} cég</p>
+            </div>
+            <ul className="co-grid">
+              {items.map((c) => (
+                <Card key={c.id} c={c} today={today} open={() => onOpen(c.id)} />
+              ))}
+            </ul>
+          </section>
+        ))}
+      {!list.length && <p className="hub-empty">Ebben a csoportban még nincs cég.</p>}
     </section>
+  );
+}
+
+function Card({ c, today, open }: { c: HubCompany; today: string; open: () => void }) {
+  const icon = iconOf(c);
+  const late = c.nextAt && c.nextAt <= today && c.status !== "elveszett";
+  return (
+    <li>
+      <button style={{ background: ICONS[icon]!.bg }} onClick={open}>
+        <img src={`hub/ikon/${icon}.webp`} alt="" loading="lazy" width={400} height={400} />
+        {c.score !== null && <strong>{c.score}</strong>}
+        <b>{c.name}</b>
+        <span className={late ? "late" : undefined}>
+          {c.nextAt && c.status !== "elveszett"
+            ? `${c.nextStep || "Teendő"}, ${c.nextAt === today ? "ma" : day(c.nextAt)}`
+            : (c.industry ?? STATUS[c.status] ?? c.status)}
+        </span>
+      </button>
+    </li>
   );
 }

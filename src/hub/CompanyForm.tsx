@@ -1,9 +1,10 @@
 import { useState } from "react";
 import type { HubCompany, HubCompanyForm } from "../lib/hub/types";
 import { iconFor, ICONS } from "./iconset";
+import { OFFER, OFFERS, type Offer } from "./work";
 
 const OWNERS = ["Zoli", "Tamás", "Adrián"];
-const formOf = (c?: HubCompany): HubCompanyForm => ({
+const formOf = (offer: Offer, c?: HubCompany): HubCompanyForm => ({
   ...(c ? { id: c.id } : {}),
   name: c?.name ?? "",
   website: c?.website ?? "",
@@ -16,19 +17,23 @@ const formOf = (c?: HubCompany): HubCompanyForm => ({
   nextAt: c?.nextAt ?? "",
   known: c?.warmth === "ismeros",
   icon: c?.icon ?? "",
+  offer: c?.offer ?? offer,
 });
 
 /** Cég vagy ismerős felvétele, és a meglévők adatainak javítása. */
 export function CompanyForm({
   company,
+  offer = "video",
   save,
   close,
 }: {
   company?: HubCompany;
+  /** új cégnél az a lista, amelyikről felveszik */
+  offer?: Offer;
   save: (form: HubCompanyForm) => Promise<boolean>;
   close: () => void;
 }) {
-  const [f, setF] = useState(() => formOf(company));
+  const [f, setF] = useState(() => formOf(offer, company));
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
   const auto = iconFor(`${f.industry} ${f.name}`);
@@ -67,6 +72,16 @@ export function CompanyForm({
       {field("website", "Weboldal", "url")}
       {field("email", "E-mail", "email")}
       {field("phone", "Telefon", "tel")}
+      <label>
+        Mi kell neki
+        <select value={f.offer} onChange={(e) => setF({ ...f, offer: e.target.value as Offer })}>
+          {OFFERS.map((o) => (
+            <option key={o} value={o}>
+              {OFFER[o]}
+            </option>
+          ))}
+        </select>
+      </label>
       <label>
         Kié a feladat
         <select value={f.owner} onChange={(e) => setF({ ...f, owner: e.target.value })}>

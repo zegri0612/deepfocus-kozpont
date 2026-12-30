@@ -74,12 +74,52 @@
   text-underline-offset: 4px;
 }
 .st-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
   font-size: 15px;
-  opacity: 0.85;
 }
 .st-count span {
-  display: block;
+  width: 100%;
   font-weight: 600;
+}
+.hub .st-count b {
+  padding: 3px 10px 4px;
+  background: #fff;
+  color: #141414;
+  font: 600 14px/1.35 var(--font-sans);
+  letter-spacing: 0;
+  text-shadow: none;
+}
+/* videó vagy weboldal, és azon belül egy szakma */
+.st-lists {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  pointer-events: auto;
+}
+.hub .st-lists > * {
+  min-height: 40px;
+  padding: 0 14px;
+  background: rgb(0 0 0 / 0.32);
+  border: 1px solid rgb(255 255 255 / 0.5);
+  color: #fff;
+  font: 500 15px var(--font-sans);
+  text-shadow: none;
+}
+.hub .st-lists > :hover,
+.hub .st-lists [aria-pressed="true"] {
+  background: #fff;
+  color: #141414;
+}
+.st-lists i {
+  font-style: normal;
+  opacity: 0.65;
+}
+.st-lists option {
+  background: #fff;
+  color: #141414;
 }
 .st-links {
   display: flex;
@@ -174,15 +214,6 @@
 .st-ask a {
   color: inherit;
   text-underline-offset: 3px;
-}
-.st-offer {
-  width: fit-content;
-  padding: 3px 10px 4px;
-  background: #fff;
-  color: #141414;
-  font-size: 14px;
-  font-weight: 600;
-  text-shadow: none;
 }
 
 /* a papír */
@@ -620,23 +651,24 @@
   outline: 3px solid #1d1b19;
   outline-offset: -1px;
 }
-.co-offer {
+/* szakmák: elöl a szűrő, alatta soronként egy szakma a cégeivel */
+.co-trades {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 26px;
 }
-.co-offer button {
+.co-trades button {
   min-height: 40px;
   padding: 0 16px;
   box-shadow: inset 0 0 0 1px #4a4a4a;
 }
-.co-offer button:hover,
-.co-offer [aria-pressed="true"] {
+.co-trades button:hover,
+.co-trades [aria-pressed="true"] {
   background: #fff;
   color: #141414;
 }
-.co-offer i {
+.co-trades i {
   font-style: normal;
   opacity: 0.6;
 }
@@ -662,11 +694,27 @@
   font-style: normal;
   opacity: 0.65;
 }
+.co-row {
+  display: grid;
+  grid-template-columns: 210px 1fr;
+  gap: 20px 28px;
+  margin-top: 28px;
+  padding-top: 28px;
+  border-top: 1px solid #333;
+}
+.hub .co-row h2 {
+  font-size: 22px;
+  line-height: 1.15;
+}
+.co-row p {
+  margin-top: 6px;
+  color: var(--soft);
+  font-size: 15px;
+}
 .co-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
   gap: 12px;
-  margin-top: 22px;
 }
 .co-grid button {
   position: relative;
@@ -710,17 +758,6 @@
 }
 .hub .co-grid b {
   font-size: 19px;
-}
-.co-grid em {
-  justify-self: start;
-  margin-bottom: 6px;
-  padding: 2px 8px 3px;
-  background: #fff;
-  color: #141414;
-  font-size: 13px;
-  font-style: normal;
-  font-weight: 600;
-  text-shadow: none;
 }
 .co-grid span {
   margin-top: 4px;
@@ -805,7 +842,17 @@
     gap: 0 18px;
   }
 }
+@media (max-width: 860px) {
+  .co-row {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+}
 @media (max-width: 560px) {
+  .hub .hub-top nav {
+    gap: 0 12px;
+    font-size: 14px;
+  }
   .co-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

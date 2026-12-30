@@ -54,13 +54,13 @@ export const ICONS: Record<string, { name: string; bg: string }> = {
  */
 const RULES: [icon: string, start: string, inside?: string][] = [
   ["csengo", "((butik|wellness|spa|design|boutique)[ -]?)?(hotel|szallod)|panzio|apartman|szallas|vendeghaz", "hotel|szallod"],
-  ["polo", "(eskuvoi|menyasszonyi|alkalmi) ruha|ruhazat|ruha(?!z)|ruhak|polo|textil|pulover|varroda", "ruhazat"],
+  ["polo", "(eskuvoi|menyasszonyi|alkalmi) ruha|ruhazat|ruha(?!z)|ruhak|polo|textil|pulover|varroda|szabo(sag|muhely|\\b)|kalap|oltony", "ruhazat"],
   ["terasz", "tetoterasz|kerti|kertep|medence|pergola|naperny|terasz", "napernyo|teraszbutor"],
   ["agy", "agy(ak|nem|bet|rac|keret|\\b)|matrac|paplan", "matrac|haloszob"],
   ["kad", "furdoszob|kad(ak|\\b)|csempe|szaniter|csaptelep", "furdoszob|szaniter"],
   ["konyha", "konyha|edeny|haztartasi", "konyha"],
   ["lampa", "lampa|vilagit|led\\b|csillar", "vilagitas|lampa"],
-  ["kanape", "butor|kanape|lakberend|enterior|dekor", "butor|kanape|lakberend"],
+  ["kanape", "butor|kanape|lakberend|enterior|dekor|karpitos|asztalos|kalyha|kandallo", "butor|kanape|lakberend"],
   ["ora", "ora(s|bolt|k|\\b)|karora|chrono|watch", "karora|orak\\b"],
   ["gyuru", "ekszer|gyemant|gyuru|arany(\\b|muves|gyuru|lanc)|jewel|otvos|dragako", "ekszer|gyemant|gyuru"],
   ["szemuveg", "szemuveg|optik|latszer", "szemuveg"],
@@ -83,14 +83,35 @@ const RULES: [icon: string, start: string, inside?: string][] = [
   ["auto", "auto(k|s|\\b|szal|keresk|mos|kolcs|haz|berl|kozm)|gepjarmu|mobilitas", "autoszalon|gepjarmu"],
   ["haz", "ingatlan|lakopark|lakas(ok|\\b|elad|epit)", "ingatlan"],
   ["napelem", "napelem|energi|futes|klima|hoszivattyu", "napelem"],
-  ["festek", "felujit|festek|festes|burkol|nyilaszaro|parketta"],
+  ["festek", "felujit|festek|festes|burkol|csempez|nyilaszaro|parketta"],
   ["sisak", "epit|tegla|beton|teto|kivitelez", "epitoipar"],
-  ["sulyzo", "edzo|edzes|fitn|sport|gym|uszo|padel|crossfit"],
-  ["cipo", "cipo", "cipo"],
+  ["sulyzo", "edzo|edzes|fitn|sport|gym|uszo|padel|crossfit|tanc"],
+  ["cipo", "cipo|cipesz", "cipo"],
   ["taska", "taska|divat|kiegeszitok|fashion|ridikul|bordiszmu|boraru", "divat|taska"],
   ["kacsa", "jatek|gyer(ek|mek)|baba|bolcsode"],
   ["csont", "allat|kutya|macska|pet\\b", "kisallat"],
   ["noveny", "virag|noveny|flor|kertesz"],
+];
+/**
+ * Szakmák a cégek csoportosításához. A tárgyból jönnek, ezért ha valaki tárgyat cserél egy cégnél,
+ * a cég a tárgyhoz illő szakmába kerül.
+ */
+export const TRADES: [name: string, icons: string[]][] = [
+  ["Bútor, lakberendezés", ["kanape", "agy", "konyha", "lampa", "kad", "terasz"]],
+  ["Ékszer, óra, optika", ["gyuru", "ora", "szemuveg"]],
+  ["Divat, cipő", ["polo", "taska", "cipo"]],
+  ["Szépségápolás", ["ruzs", "hajszarito", "parfum"]],
+  ["Szállás, wellness", ["csengo", "wellness", "borond"]],
+  ["Vendéglátás", ["tanyer", "kave", "torta", "kifli", "pizza", "burger", "fagyi", "bor"]],
+  ["Egészség, fogászat", ["fog", "kereszt"]],
+  ["Sport, mozgás", ["sulyzo"]],
+  ["Építés, ingatlan", ["haz", "sisak", "festek", "napelem"]],
+  ["Autó", ["auto", "kerek"]],
+  ["Növény, kisállat", ["noveny", "csont"]],
+  ["Oktatás, gyerek", ["konyv", "kacsa"]],
+  ["Rendezvény, ajándék", ["mikrofon", "ajandek"]],
+  ["Szolgáltatás, gyártás", ["aktataska", "laptop", "fogaskerek"]],
+  ["Egyéb üzlet", ["bolt"]],
 ];
 /** Csak akkor számít, ha a fentiekből egy sem illik rá. */
 const LOOSE: typeof RULES = [

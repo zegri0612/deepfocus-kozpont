@@ -5,7 +5,7 @@ import { PosterView } from "./PosterView";
 import { applyOwn, ownOf, ScorePaper } from "./ScorePaper";
 import { sound } from "./sound";
 import type { Studio as Engine } from "./scene";
-import { BLANK, buildQueue, CHANNEL, iso, OFFER, openLook, openSocial, PART, runNotes, STEPS, web, type Task } from "./work";
+import { BLANK, buildQueue, CHANNEL, iso, byTrade, OFFER, OFFERS, openLook, openSocial, PART, runNote, STEPS, tradeOf, web, type Offer, type Task } from "./work";
 import "./studio.css";
 
 export type DeskActions = {
@@ -151,9 +151,9 @@ function DraftPaper({
         ) : (
           <>
             <button className="main" disabled={busy || !body.trim()} onClick={() => void act(sent)}>
-              {asset.channel === "telefon" ? "Felhívtam" : "Elküldtem"}
+              Elküldtem
             </button>
-            {asset.channel !== "telefon" && <Copy asset={asset} subject={subject} body={body} />}
+            <Copy asset={asset} subject={subject} body={body} />
           </>
         )}
         <button
@@ -354,6 +354,8 @@ export function Studio({
   actions,
   focus,
   notice,
+  lane,
+  onLane,
   onCompanies,
   onDone,
 }: {
@@ -362,10 +364,19 @@ export function Studio({
   /** a Cégek közül megnyitott cég, ha van */
   focus: string | null;
   notice: string;
+  lane: Offer;
+  onLane: (lane: Offer) => void;
   onCompanies: () => void;
   onDone: () => void;
 }) {
-  const live = useMemo(() => buildQueue(data, iso(new Date()), focus), [data, focus]);
+  const lanes = useMemo(() => {
+    const today = iso(new Date());
+    return { video: buildQueue(data, today, focus, "video"), web: buildQueue(data, today, focus, "web") };
+  }, [data, focus]);
+  const [trade, setTrade] = useState("");
+  const trades = useMemo(() => byTrade(lanes[lane], (t) => t.company), [lanes, lane]);
+  // Ha a kiválasztott szakmában elfogyott a teendő, újra minden látszik.
+  const live = trades.find(([name]) => name === trade)?.[1] ?? lanes[lane];
   const [key, setKey] = useState<string | null>(null);
   const [at, setAt] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -392,7 +403,7 @@ export function Studio({
   const queue = held?.queue ?? live;
   const index = held?.index ?? (found >= 0 ? found : Math.min(at, Math.max(0, live.length - 1)));
   const task = queue[index];
-  const runs = runNotes(data.runs);
+  const run = runNote(data.runs, lane);
 
   const go = (i: number) => {
     if (!live.length || held) return;
@@ -400,6 +411,17 @@ export function Studio({
     if (n !== index) sound.move();
     setAt(n);
     setKey(live[n]!.key);
+    setEdit(false);
+    setScoring(null);
+    setPick(0);
+  };
+  const filter = (o: Offer, name: string) => {
+    if (held) return;
+    sound.move();
+    onLane(o);
+    setTrade(name);
+    setAt(0);
+    setKey(null);
     setEdit(false);
     setScoring(null);
     setPick(0);
@@ -479,17 +501,41 @@ export function Studio({
     [queue, index, total],
   );
   const asset = task?.assets[Math.min(pick, task.assets.length - 1)] ?? null;
+  const lists = (
+    <div className="st-lists">
+      {OFFERS.map((o) => (
+        <button key={o} aria-pressed={o === lane} onClick={() => filter(o, "")}>
+          {OFFER[o]} <i>{lanes[o].length}</i>
+        </button>
+      ))}
+      {trades.length > 1 && (
+        <select
+          aria-label="Szakma"
+          value={trades.some(([name]) => name === trade) ? trade : ""}
+          onChange={(e) => filter(lane, e.target.value)}
+        >
+          <option value="">Minden szakma</option>
+          {trades.map(([name, list]) => (
+            <option key={name} value={name}>
+              {name} ({list.length})
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
   return (
     <section className="st" id="ma" ref={root}>
       <Scene items={task ? stage : EMPTY} index={task ? index : 0} onReady={ready} />
       {task ? (
         <>
           <div className="st-who">
+            {lists}
             <p className="st-count">
               {queue.length === 1 ? "Egy teendő mára" : `${queue.length} teendő mára`}
-              {runs.map((run) => run.missed && <span key={run.text} role="status">{run.text}</span>)}
+              {c && <b>{tradeOf(c)}</b>}
+              {run.missed && <span role="status">{run.text}</span>}
             </p>
-            {c && <p className="st-offer">{OFFER[c.offer]}ajánlat</p>}
             <h1
               style={
                 {
@@ -522,7 +568,6 @@ export function Studio({
                     Hirdetései
                   </a>
                 )}
-                {c.phone && <a href={`tel:${c.phone.replace(/[^+\d]/g, "")}`}>{c.phone}</a>}
                 {c.email && <a href={`mailto:${c.email}`}>{c.email}</a>}
                 <button
                   onClick={() => {
@@ -646,15 +691,20 @@ export function Studio({
         </>
       ) : (
         <div className="st-who st-end">
-          <h1>{data.companies.length ? "Mára kész vagy." : "Itt indul a napod."}</h1>
+          {lists}
+          <h1>
+            {!data.companies.length
+              ? "Itt indul a napod."
+              : lane === "web"
+                ? "A weboldalakkal mára kész vagy."
+                : "A videókkal mára kész vagy."}
+          </h1>
           <p>
             {data.companies.length
               ? "Holnap reggel új cégek várnak."
               : "A napi keresés hozza az első cégeket. Ismerőst már most is felvehetsz."}
           </p>
-          {runs.map((run) => (
-            <p key={run.text}>{run.text}</p>
-          ))}
+          <p>{run.text}</p>
           <button className="hub-btn main" onClick={onCompanies}>
             Cégek megnyitása
           </button>
