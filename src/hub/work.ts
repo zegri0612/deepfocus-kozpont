@@ -12,7 +12,7 @@ export const PART: Record<string, string> = {
   arszint: "Árszint",
   meret: "Cég mérete",
   keves_video: "Kevés videó a social oldalán",
-  web_video: "Videó nélküli weboldal",
+  web_video: "Nincs videó a főoldalon",
   latvany: "Van mit filmezni",
   mozdul: "Most mozdul valami",
 };
