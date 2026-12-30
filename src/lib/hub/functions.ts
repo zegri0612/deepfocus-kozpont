@@ -52,6 +52,11 @@ export const hubDecide = ({
 export const hubMarkSent = ({ data }: { data: { id: string } }): Done => call("markSent", data);
 export const hubSocial = ({ data }: { data: { id: string; videos: number | null } }): Done =>
   call("social", data);
+export const hubScore = ({
+  data,
+}: {
+  data: { id: string; points: Record<string, number>; note: string };
+}): Done => call("score", data);
 export const hubCompanyEvent = ({
   data,
 }: {

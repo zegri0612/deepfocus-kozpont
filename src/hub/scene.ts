@@ -15,7 +15,15 @@ export type Studio = {
   resize: () => void;
   dispose: () => void;
 };
-type Piece = { g: T.Group; o: T.Object3D; num: T.Mesh | null; slot: number; seed: number };
+type Piece = {
+  g: T.Group;
+  o: T.Object3D;
+  num: T.Mesh | null;
+  slot: number;
+  seed: number;
+  icon: string;
+  score: number | null;
+};
 
 const GAP = 4.1;
 
@@ -63,19 +71,43 @@ export function createStudio(canvas: HTMLCanvasElement, reduced: boolean): Studi
     m.rotation.y = -0.8;
     return m;
   };
+  const wipe = (o: T.Object3D) =>
+    o.traverse((c) => {
+      if (c instanceof T.Mesh) (c.geometry as T.BufferGeometry).dispose();
+    });
+  const unnumber = (p: Piece) => {
+    if (!p.num) return;
+    const m = p.num.material as T.MeshBasicMaterial;
+    m.map?.dispose();
+    m.dispose();
+    p.num.geometry.dispose();
+    p.g.remove(p.num);
+    p.num = null;
+  };
   const drop = (id: string) => {
     const p = pieces.get(id);
     if (!p) return;
     S.remove(p.g);
-    p.g.traverse((o) => {
-      if (o instanceof T.Mesh) (o.geometry as T.BufferGeometry).dispose();
-    });
-    if (p.num) {
-      const m = p.num.material as T.MeshBasicMaterial;
-      m.map?.dispose();
-      m.dispose();
-    }
+    unnumber(p);
+    wipe(p.g);
     pieces.delete(id);
+  };
+  /** Ha a csapat átírta a pontot vagy másik tárgyat választott, a díszlet is azt mutatja. */
+  const dress = (p: Piece, it: StudioItem) => {
+    if (p.icon !== it.icon) {
+      p.g.remove(p.o);
+      wipe(p.o);
+      const o = buildIcon(it.icon);
+      o.rotation.copy(p.o.rotation);
+      p.g.add(o);
+      p.o = o;
+    }
+    if (p.icon !== it.icon || p.score !== it.score) {
+      unnumber(p);
+      if (it.score !== null) p.g.add((p.num = number(it.score, ICONS[it.icon]!.bg)));
+    }
+    p.icon = it.icon;
+    p.score = it.score;
   };
   /** A látható környék: egy tárgy előtte, három utána. A távozó helyére csak utána kerül más. */
   const place = () => {
@@ -93,9 +125,10 @@ export function createStudio(canvas: HTMLCanvasElement, reduced: boolean): Studi
         g.add(o);
         if (num) g.add(num);
         S.add(g);
-        p = { g, o, num, slot: 0, seed: pieces.size * 1.7 };
+        p = { g, o, num, slot: 0, seed: pieces.size * 1.7, icon: it.icon, score: it.score };
         pieces.set(it.key, p);
       }
+      dress(p, it);
       p.slot = slot + j;
       p.g.position.x = p.slot * GAP;
     }
@@ -197,7 +230,7 @@ export function createStudio(canvas: HTMLCanvasElement, reduced: boolean): Studi
     key.target.position.set(ct.x + 0.4, 0, 0);
     C.position.copy(cp);
     C.lookAt(ct);
-    if (wide()) C.setViewOffset(vw, vh, vw * 0.15, vh * 0.135, vw, vh);
+    if (wide()) C.setViewOffset(vw, vh, vw * 0.085, vh * 0.135, vw, vh);
     else C.clearViewOffset();
     C.updateProjectionMatrix();
     world.render(RT, cp.distanceTo(ct), (wide() ? 15 : 9) * R.getPixelRatio(), 0);

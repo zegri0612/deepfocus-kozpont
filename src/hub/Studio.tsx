@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CompanyEvent, HubAsset, HubCompanyForm, HubData } from "../lib/hub/types";
 import { CompanyForm } from "./CompanyForm";
+import { applyOwn, ownOf, ScorePaper } from "./ScorePaper";
 import { sound } from "./sound";
 import type { Studio as Engine } from "./scene";
-import { buildQueue, CHANNEL, iso, openSocial, PART, runNote, STEPS, web, type Task } from "./work";
+import { BLANK, buildQueue, CHANNEL, iso, openSocial, PART, runNote, STEPS, web, type Task } from "./work";
 import "./studio.css";
 
 export type DeskActions = {
@@ -12,6 +13,7 @@ export type DeskActions = {
   event: (id: string, kind: CompanyEvent, note: string) => Promise<boolean>;
   save: (form: HubCompanyForm) => Promise<boolean>;
   social: (id: string, videos: number | null) => Promise<boolean>;
+  score: (id: string, points: Record<string, number>, note: string) => Promise<boolean>;
 };
 /** Lefuttat egy műveletet, és siker esetén elbúcsúztatja a tárgyat. */
 type Act = (call: () => Promise<boolean>, up?: boolean) => Promise<void>;
@@ -277,12 +279,35 @@ function Lens({ queue, index, go }: { queue: Task[]; index: number; go: (index: 
   );
 }
 
+/** A megfigyelés három sorban, kattintásra teljesen, hogy a tárgy és a pontok is elférjenek. */
+function Seen({ text }: { text: string }) {
+  const [all, setAll] = useState(false);
+  const p = useRef<HTMLParagraphElement>(null);
+  const [cut, setCut] = useState(false);
+  useEffect(() => {
+    const el = p.current!;
+    const ro = new ResizeObserver(() => {
+      if (el.className) setCut(el.scrollHeight > el.clientHeight + 2);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div className="st-seen">
+      <p ref={p} className={all ? undefined : "cut"}>
+        {text}
+      </p>
+      {(cut || all) && <button onClick={() => setAll(!all)}>{all ? "Kevesebb" : "Tovább"}</button>}
+    </div>
+  );
+}
+
 /** A sávok közepe kerül az adatbázisba, a pont ebből jön. */
 const SOCIAL: [string, number | null][] = [
   ["0–2", 1],
   ["3–5", 4],
   ["6–8", 7],
-  ["9 vagy több", 11],
+  ["9–12", 11],
   ["Nincs oldaluk", null],
 ];
 
@@ -312,11 +337,15 @@ export function Studio({
   const [busy, setBusy] = useState(false);
   const answer = async (id: string, videos: number | null) => {
     setBusy(true);
+    // A pont változásával a sorrend is változhat, de ennél a cégnél maradunk.
+    setKey(id);
     await actions.social(id, videos);
     setBusy(false);
   };
   const [out, setOut] = useState("");
   const [edit, setEdit] = useState(false);
+  /** A nyitott pontozólap: melyik szempontnál nyílt, és a még el nem mentett saját pontok. */
+  const [scoring, setScoring] = useState<{ at: string; own: Record<string, number> } | null>(null);
   const [pick, setPick] = useState(0);
   /** Amíg a tárgy távozik, a régi sort mutatjuk, különben kiugrana alóla a következő. */
   const [held, setHeld] = useState<{ queue: Task[]; index: number } | null>(null);
@@ -338,6 +367,7 @@ export function Studio({
     setAt(n);
     setKey(live[n]!.key);
     setEdit(false);
+    setScoring(null);
     setPick(0);
   };
   const act: Act = async (call, up = true) => {
@@ -397,10 +427,27 @@ export function Studio({
   }, []);
 
   const c = task?.company ?? null;
+  const parts = c ? (c.parts.length ? c.parts : BLANK) : [];
+  const shown = scoring ? applyOwn(parts, scoring.own) : parts;
+  const openScore = (at: string) => {
+    setEdit(false);
+    setScoring({ at, own: scoring?.own ?? ownOf(parts) });
+  };
+  // Pontozás közben a háttérben álló szám is a csúszkát követi.
+  const total = scoring && !held ? shown.reduce((sum, p) => sum + p.points, 0) : null;
+  const stage = useMemo(
+    () =>
+      total === null
+        ? queue
+        : queue.map((t, i) =>
+            i === index && t.company ? { ...t, company: { ...t.company, score: total } } : t,
+          ),
+    [queue, index, total],
+  );
   const asset = task?.assets[Math.min(pick, task.assets.length - 1)] ?? null;
   return (
     <section className="st" id="ma" ref={root}>
-      <Scene items={task ? queue : EMPTY} index={task ? index : 0} onReady={ready} />
+      <Scene items={task ? stage : EMPTY} index={task ? index : 0} onReady={ready} />
       {task ? (
         <>
           <div className="st-who">
@@ -408,8 +455,17 @@ export function Studio({
               {queue.length === 1 ? "Egy teendő mára" : `${queue.length} teendő mára`}
               {run.missed && <span role="status">{run.text}</span>}
             </p>
-            <h1>{task.title}</h1>
-            {c?.observation && <p>{c.observation}</p>}
+            <h1
+              style={
+                {
+                  "--long": Math.max(...task.title.split(/\s+/).map((w) => w.length)),
+                } as React.CSSProperties
+              }
+              className={task.title.length > 14 ? "long" : undefined}
+            >
+              {task.title}
+            </h1>
+            {c?.observation && <Seen key={c.id} text={c.observation} />}
             {c && (
               <p className="st-links">
                 {c.website && (
@@ -433,24 +489,39 @@ export function Studio({
                 )}
                 {c.phone && <a href={`tel:${c.phone.replace(/[^+\d]/g, "")}`}>{c.phone}</a>}
                 {c.email && <a href={`mailto:${c.email}`}>{c.email}</a>}
-                <button onClick={() => setEdit(!edit)}>Adatok</button>
+                <button
+                  onClick={() => {
+                    setScoring(null);
+                    setEdit(!edit);
+                  }}
+                >
+                  Adatok
+                </button>
+                {!c.parts.length && !scoring && (
+                  <button onClick={() => openScore("arszint")}>Pontozom</button>
+                )}
               </p>
             )}
-            {c && c.parts.length > 0 && (
-              <ul className="st-parts" aria-label={`${c.score} pont ebből jön össze`}>
-                {c.parts.map((p) => (
+            {c && (c.parts.length > 0 || scoring) && (
+              <ul className="st-parts" aria-label="Ebből jön össze a pont. Bármelyik átírható.">
+                {shown.map((p) => (
                   <li key={p.key} className={p.known ? undefined : "none"}>
-                    <b>{p.known ? p.points : "?"}</b>
-                    <small>/{p.max}</small>
-                    <i style={{ "--v": p.points / p.max } as React.CSSProperties} />
-                    <span>{PART[p.key] ?? p.key}</span>
+                    <button aria-pressed={scoring?.at === p.key} onClick={() => openScore(p.key)}>
+                      <b>{p.known ? p.points : "?"}</b>
+                      <small>/{p.max}</small>
+                      <i style={{ "--v": p.points / p.max } as React.CSSProperties} />
+                      <span>
+                        {PART[p.key] ?? p.key}
+                        {p.own && <em>átírva</em>}
+                      </span>
+                    </button>
                   </li>
                 ))}
               </ul>
             )}
             {c && openSocial(c) && (
               <div className="st-ask" role="group" aria-label="Instagram">
-                <span>Hány videó van az utolsó 12 Instagram-posztjukban?</span>
+                <span>Videó az utolsó 12 posztjukból:</span>
                 {SOCIAL.map(([label, n]) => (
                   <button key={label} disabled={busy} onClick={() => void answer(c.id, n)}>
                     {label}
@@ -461,10 +532,10 @@ export function Studio({
           </div>
           <div className={`st-paper ${out}`} key={task.key}>
             <p className="st-kind">
-              {edit ? "Adatok" : asset ? (CHANNEL[asset.channel] ?? asset.channel) : "Teendő"}
+              {scoring ? "Pontok" : edit ? "Adatok" : asset ? (CHANNEL[asset.channel] ?? asset.channel) : "Teendő"}
               {c?.owner && <small>{c.owner} viszi</small>}
             </p>
-            {!edit && task.assets.length > 1 && (
+            {!edit && !scoring && task.assets.length > 1 && (
               <div className="st-pick" role="group" aria-label="Vázlatok">
                 {task.assets.map((a, i) => (
                   <button key={a.id} aria-pressed={a === asset} onClick={() => setPick(i)}>
@@ -473,7 +544,25 @@ export function Studio({
                 ))}
               </div>
             )}
-            {edit && c ? (
+            {scoring && c ? (
+              <ScorePaper
+                key={c.id}
+                parts={parts}
+                own={scoring.own}
+                at={scoring.at}
+                note={c.ownNote ?? ""}
+                change={(own) => setScoring({ ...scoring, own })}
+                close={() => setScoring(null)}
+                save={async (note) => {
+                  setKey(c.id);
+                  const ok = await actions.score(c.id, scoring.own, note);
+                  if (ok) {
+                    sound.done();
+                    setScoring(null);
+                  }
+                }}
+              />
+            ) : edit && c ? (
               <CompanyForm company={c} save={actions.save} close={() => setEdit(false)} />
             ) : asset ? (
               <DraftPaper

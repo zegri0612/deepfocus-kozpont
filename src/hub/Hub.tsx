@@ -9,6 +9,7 @@ import {
   hubMarkSent,
   hubSaveCompany,
   hubSignOut,
+  hubScore,
   hubSocial,
 } from "../lib/hub/functions";
 import type { HubData, HubNetwork, HubNode, HubResult } from "../lib/hub/types";
@@ -86,6 +87,7 @@ export function Hub() {
   const event = hubCompanyEvent;
   const save = hubSaveCompany;
   const social = hubSocial;
+  const score = hubScore;
 
   const refresh = useCallback(
     async (hold?: Promise<void>) => {
@@ -128,8 +130,9 @@ export function Hub() {
       event: (id, kind, note) => run(() => event({ data: { id, kind, note } })),
       save: (form) => run(() => save({ data: form })),
       social: (id, videos) => run(() => social({ data: { id, videos } })),
+      score: (id, points, note) => run(() => score({ data: { id, points, note } })),
     };
-  }, [refresh, decide, markSent, event, save, social]);
+  }, [refresh, decide, markSent, event, save, social, score]);
 
   if (view.phase === "ready")
     return (

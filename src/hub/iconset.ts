@@ -47,53 +47,81 @@ export const ICONS: Record<string, { name: string; bg: string }> = {
   fagyi: { name: "Fagylalt", bg: "#5aa9a0" },
 };
 
-/** Melyik tárgy illik hozzá: a cég tevékenységéből és nevéből az oldal magától dönt. Az első találat nyer. */
-const RULES: [RegExp, string][] = [
-  [/kerti b[uú]tor|terasz|naperny|medence|kert[eé]p|kerti|pergola/, "terasz"],
-  [/matrac|[aá]gy(?!azat)|h[aá]l[oó]szoba|paplan/, "agy"],
-  [/f[uü]rd[oő]|csempe|szaniter|kad/, "kad"],
-  [/konyha|h[aá]ztart|ed[eé]ny/, "konyha"],
-  [/vil[aá]g[ií]t|l[aá]mpa|led\b/, "lampa"],
-  [/b[uú]tor|kanap|lakberend|enteri/, "kanape"],
-  [/[oó]r[aá]s|kar[oó]ra|[oó]rabolt|chrono|watch/, "ora"],
-  [/[eé]kszer|gy[eé]m[aá]nt|gy[uű]r[uű]|arany|jewel/, "gyuru"],
-  [/szem[uü]veg|optik/, "szemuveg"],
-  [/parf[uü]m|illat/, "parfum"],
-  [/fog[aá]sz|dental|dent\b|implant|foghak/, "fog"],
-  [/fodr[aá]sz|sz[eé]ps[eé]gszalon|haj\b|hair|barber/, "hajszarito"],
-  [/kozmet|b[oő]r[aá]pol|smink|kr[eé]m|beauty/, "ruzs"],
-  [/klinik|orvos|eg[eé]szs|eszt[eé]tik|plasztik|gy[oó]gy|medical|patika/, "kereszt"],
-  [/wellness|spa\b|massz[aá]zs|j[oó]ga|szauna/, "wellness"],
-  [/hotel|sz[aá]llod|panzi[oó]|apartman|sz[aá]ll[aá]s/, "csengo"],
-  [/utaz|travel|tours?\b|nyaral/, "borond"],
-  [/ruhasz|ruh[aá]zat/, "polo"],
-  [/p[eé]ks|p[eé]kar|croissant|kify?li/, "kifli"],
-  [/cukr[aá]sz|torta|desszert|esk[uü]v/, "torta"],
-  [/fagyl|fagyi/, "fagyi"],
-  [/pizz/, "pizza"],
-  [/burger|gyors[eé]tt|street/, "burger"],
-  [/k[aá]v[eé]|coffee|caf[eé]/, "kave"],
-  [/[eé]tterem|bisztr|vend[eé]gl|gaszt|restaurant|catering/, "tanyer"],
-  [/bor[aá]sz|pinc[eé]sz|\bbor\b|ital|p[aá]link/, "bor"],
-  [/aut[oó]szerviz|gumi|szerviz|alkatr/, "kerek"],
-  [/aut[oó]|g[eé]pj[aá]rm|mobilit/, "auto"],
-  [/ingatlan|lak[oó]park|lak[aá]s/, "haz"],
-  [/napelem|energi|f[uű]t[eé]s|kl[ií]ma/, "napelem"],
-  [/fel[uú]j[ií]t|fest[eé]k|burkol|ny[ií]l[aá]sz/, "festek"],
-  [/[eé]p[ií]t|t[eé]gla|beton|tet[oő]/, "sisak"],
-  [/edz|fitn|sport|gym|[uú]sz[oó]/, "sulyzo"],
-  [/cip[oő]/, "cipo"],
-  [/t[aá]sk|divat|kieg[eé]sz|fashion/, "taska"],
-  [/ruh|ruha|p[oó]l[oó]|text/, "polo"],
-  [/j[aá]t[eé]k|gyer[em]|baba|b[oö]lcs/, "kacsa"],
-  [/[aá]llat|kuty|macsk|pet\b/, "csont"],
-  [/vir[aá]g|n[oö]v[eé]ny|fl[oó]r/, "noveny"],
-  [/iskol|k[eé]pz|oktat|kurzus|nyelv|k[oö]nyvki/, "konyv"],
-  [/szoftver|informat|\bit\b|alkalmaz|tech|digit/, "laptop"],
-  [/rendezv|zene|koncert|fesztiv|esem[eé]ny/, "mikrofon"],
-  [/aj[aá]nd|[eé]lm[eé]ny/, "ajandek"],
-  [/gy[aá]rt|ipar|g[eé]p|f[eé]m|logiszt/, "fogaskerek"],
-  [/[uü]gyv|k[oö]nyvel|tan[aá]csad|p[eé]nz|biztos|bank|hitel/, "aktataska"],
+/**
+ * Melyik tárgy illik hozzá: a cég tevékenységéből és nevéből az oldal magától dönt.
+ * Ékezet nélküli, kisbetűs szövegen fut. Az első minta csak szó elején érvényes, hogy a „magyar” ne
+ * legyen ágy; a második összetett szó belsejében is, mert ott már egyértelmű.
+ */
+const RULES: [icon: string, start: string, inside?: string][] = [
+  ["csengo", "((butik|wellness|spa|design|boutique)[ -]?)?(hotel|szallod)|panzio|apartman|szallas|vendeghaz", "hotel|szallod"],
+  ["polo", "(eskuvoi|menyasszonyi|alkalmi) ruha|ruhazat|ruha(?!z)|ruhak|polo|textil|pulover|varroda", "ruhazat"],
+  ["terasz", "tetoterasz|kerti|kertep|medence|pergola|naperny|terasz", "napernyo|teraszbutor"],
+  ["agy", "agy(ak|nem|bet|rac|keret|\\b)|matrac|paplan", "matrac|haloszob"],
+  ["kad", "furdoszob|kad(ak|\\b)|csempe|szaniter|csaptelep", "furdoszob|szaniter"],
+  ["konyha", "konyha|edeny|haztartasi", "konyha"],
+  ["lampa", "lampa|vilagit|led\\b|csillar", "vilagitas|lampa"],
+  ["kanape", "butor|kanape|lakberend|enterior|dekor", "butor|kanape|lakberend"],
+  ["ora", "ora(s|bolt|k|\\b)|karora|chrono|watch", "karora|orak\\b"],
+  ["gyuru", "ekszer|gyemant|gyuru|arany(\\b|muves|gyuru|lanc)|jewel|otvos|dragako", "ekszer|gyemant|gyuru"],
+  ["szemuveg", "szemuveg|optik|latszer", "szemuveg"],
+  ["parfum", "parfum|illatszer|illat\\b", "parfum"],
+  ["fog", "(esztetikai )?fogasz|fog(asz|sor|ak|feher|\\b)|dental|dent\\b|implant", "fogasz|dental"],
+  ["hajszarito", "fodrasz|szepsegszalon|haj(\\b|apol|szalon|vag)|hair|barber|borbely", "fodrasz"],
+  ["ruzs", "kozmet|natur ?kozmet|borapol|smink|krem|beauty|testapol", "kozmetik|borapol"],
+  ["kereszt", "klinik|orvos|egeszseg|esztetik|plasztik|gyogy|medical|patika|maganrendel", "klinik|orvos"],
+  ["wellness", "wellness|spa\\b|masszazs|joga|szauna|furdo"],
+  ["borond", "utaz|travel|tours?\\b|nyaral|turizmus", "utazas"],
+  ["kifli", "peks|pekar|croissant|kifli"],
+  ["torta", "cukrasz|torta|desszert|eskuvo|csokolad|makaron", "cukrasz"],
+  ["fagyi", "fagyl|fagyi|gelato"],
+  ["pizza", "pizz", "pizzeria"],
+  ["burger", "burger|hamburg|gyorsett|street ?food", "burger"],
+  ["kave", "kave|coffee|cafe", "kavez"],
+  ["tanyer", "etterem|bisztro|vendegl|gasztro|restaurant|catering|fine dining", "etterem|bisztro"],
+  ["bor", "borasz|bor(ok|bar|\\b|keresk|kostol)|pince|palink|ital(ok|bolt|\\b)|koktel"],
+  ["kerek", "autoszerviz|gumi|szerviz|alkatresz"],
+  ["auto", "auto(k|s|\\b|szal|keresk|mos|kolcs|haz|berl|kozm)|gepjarmu|mobilitas", "autoszalon|gepjarmu"],
+  ["haz", "ingatlan|lakopark|lakas(ok|\\b|elad|epit)", "ingatlan"],
+  ["napelem", "napelem|energi|futes|klima|hoszivattyu", "napelem"],
+  ["festek", "felujit|festek|festes|burkol|nyilaszaro|parketta"],
+  ["sisak", "epit|tegla|beton|teto|kivitelez", "epitoipar"],
+  ["sulyzo", "edzo|edzes|fitn|sport|gym|uszo|padel|crossfit"],
+  ["cipo", "cipo", "cipo"],
+  ["taska", "taska|divat|kiegeszitok|fashion|ridikul|bordiszmu|boraru", "divat|taska"],
+  ["kacsa", "jatek|gyer(ek|mek)|baba|bolcsode"],
+  ["csont", "allat|kutya|macska|pet\\b", "kisallat"],
+  ["noveny", "virag|noveny|flor|kertesz"],
 ];
-export const iconFor = (text: string) =>
-  RULES.find(([r]) => r.test(text.toLowerCase()))?.[1] ?? "bolt";
+/** Csak akkor számít, ha a fentiekből egy sem illik rá. */
+const LOOSE: typeof RULES = [
+  ["mikrofon", "rendezveny|zene|koncert|fesztival|esemeny", "rendezveny"],
+  ["konyv", "iskola|kepzes|oktat|kurzus|nyelv|konyv(?!el)", "iskola"],
+  ["laptop", "szoftver|informat|it\\b|applik|webfejl|startup|digit", "szoftver"],
+  ["aktataska", "ugyved|konyvel|tanacsad|penzugy|biztosit|bank|hitel"],
+  ["ajandek", "ajandek|elmeny"],
+  ["fogaskerek", "gyar|ipar(i|\\b)|gep(ek|gyar|\\b)|femipar|logiszt"],
+];
+const build = (rules: typeof RULES) =>
+  rules.map(([icon, start, inside]) => ({
+    icon,
+    re: new RegExp(`\\b(?:${start})${inside ? `|${inside}` : ""}`),
+  }));
+const TIERS = [build(RULES), build(LOOSE)];
+/** Ami a leírásban előbb áll, az a cég fő tevékenysége. Azonos helyen a hosszabb egyezés nyer. */
+export function iconFor(text: string): string {
+  const plain = text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  for (const tier of TIERS) {
+    let best: { icon: string; at: number; size: number } | null = null;
+    for (const { icon, re } of tier) {
+      const m = re.exec(plain);
+      if (!m) continue;
+      if (!best || m.index < best.at || (m.index === best.at && m[0].length > best.size))
+        best = { icon, at: m.index, size: m[0].length };
+    }
+    if (best) return best.icon;
+  }
+  return "bolt";
+}

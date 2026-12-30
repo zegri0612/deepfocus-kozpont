@@ -1,6 +1,6 @@
-import type { CompanyEvent, HubAsset, HubCompany, HubData, HubRun } from "../lib/hub/types";
+import type { CompanyEvent, HubAsset, HubCompany, HubData, HubRun, HubScorePart } from "../lib/hub/types";
 import { HOPEFUL, TRIAL_END } from "../lib/finder/limits";
-import { iconFor } from "./iconset";
+import { iconFor, ICONS } from "./iconset";
 
 /** A napi munka logikája: mi kerül a Műterembe, milyen sorrendben, és mi következhet utána. */
 export const GOOD = 70;
@@ -16,6 +16,17 @@ export const PART: Record<string, string> = {
   latvany: "Van mit filmezni",
   mozdul: "Most mozdul valami",
 };
+/** Üres pontozólap annak, akiről a kereső nem tud semmit, például egy kézzel felvett ismerősnek. */
+export const BLANK: HubScorePart[] = (
+  [
+    ["arszint", 20],
+    ["meret", 15],
+    ["keves_video", 25],
+    ["web_video", 10],
+    ["latvany", 15],
+    ["mozdul", 15],
+  ] as const
+).map(([key, max]) => ({ key, max, points: 0, known: false }));
 export const CHANNEL: Record<string, string> = {
   email: "E-mail",
   linkedin: "LinkedIn-üzenet",
@@ -70,7 +81,7 @@ export const day = (v: string) =>
   });
 export const web = (v: string) => v.replace(/^https?:\/\/(www\.)?|\/$/g, "");
 export const iconOf = (c: HubCompany | null, channel?: string) =>
-  c ? iconFor(`${c.industry ?? ""} ${c.name}`) : channel === "hirdetes" ? "mikrofon" : "laptop";
+  c ? (c.icon && ICONS[c.icon] ? c.icon : iconFor(`${c.industry ?? ""} ${c.name}`)) : channel === "hirdetes" ? "mikrofon" : "laptop";
 
 export type Tab = "jo" | "tartalek" | "folyamatban" | "ismeros" | "tobbi";
 export const TABS: [Tab, string][] = [

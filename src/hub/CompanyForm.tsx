@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { HubCompany, HubCompanyForm } from "../lib/hub/types";
+import { iconFor, ICONS } from "./iconset";
 
 const OWNERS = ["Zoli", "Tamás", "Adrián"];
 const formOf = (c?: HubCompany): HubCompanyForm => ({
@@ -14,6 +15,7 @@ const formOf = (c?: HubCompany): HubCompanyForm => ({
   nextStep: c?.nextStep ?? "",
   nextAt: c?.nextAt ?? "",
   known: c?.warmth === "ismeros",
+  icon: c?.icon ?? "",
 });
 
 /** Cég vagy ismerős felvétele, és a meglévők adatainak javítása. */
@@ -28,6 +30,13 @@ export function CompanyForm({
 }) {
   const [f, setF] = useState(() => formOf(company));
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const auto = iconFor(`${f.industry} ${f.name}`);
+  const icon = f.icon || auto;
+  const choose = (value: string) => {
+    setF({ ...f, icon: value });
+    setOpen(false);
+  };
   const field = (key: keyof HubCompanyForm, label: string, type = "text") => (
     <label>
       {label}
@@ -69,6 +78,32 @@ export function CompanyForm({
       </label>
       {field("nextStep", "Következő teendő")}
       {field("nextAt", "Mikor", "date")}
+      <div className="ic">
+        <span>Tárgy a képen</span>
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <img src={`hub/ikon/${icon}.webp`} alt="" width={400} height={400} />
+          {ICONS[icon]!.name}
+          <small>{open ? "Bezárom" : "Csere"}</small>
+        </button>
+        {open && (
+          <ul>
+            {[auto, ...Object.keys(ICONS).filter((k) => k !== auto)].map((k) => (
+              <li key={k}>
+                <button
+                  type="button"
+                  title={k === auto ? `${ICONS[k]!.name} (az oldal ezt választaná)` : ICONS[k]!.name}
+                  aria-label={ICONS[k]!.name}
+                  aria-pressed={k === icon}
+                  style={{ background: ICONS[k]!.bg }}
+                  onClick={() => choose(k === auto ? "" : k)}
+                >
+                  <img src={`hub/ikon/${k}.webp`} alt="" loading="lazy" width={400} height={400} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       {!company && (
         <label className="hub-check">
           <input

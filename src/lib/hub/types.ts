@@ -56,12 +56,27 @@ export type HubCompany = {
   instagram: string | null;
   score: number | null;
   parts: HubScorePart[];
+  /** a csapat által választott tárgy; null, ha az oldal dönt */
+  icon: string | null;
+  /** miért látja a csapat máshogy, ha odaírta */
+  ownNote: string | null;
   /** miért nem jöhet szóba, ha a kereső kizárta */
   exclude: string | null;
   sources: string[];
 };
 /** Egy szempont pontja; known: false, ha az adatot még nem ismerjük. */
-export type HubScorePart = { key: string; points: number; max: number; known: boolean };
+export type HubScorePart = {
+  key: string;
+  points: number;
+  max: number;
+  known: boolean;
+  /** a csapat írta át */
+  own?: boolean;
+  /** átírt pontnál, hogy a kereső mennyit adott; null, ha nem tudta */
+  auto?: number | null;
+  /** miből jött a gépi pont */
+  why?: string;
+};
 export type HubCompanyForm = {
   id?: string;
   name: string;
@@ -74,6 +89,8 @@ export type HubCompanyForm = {
   nextStep: string;
   nextAt: string;
   known: boolean;
+  /** üres, ha az oldal válasszon */
+  icon: string;
 };
 export const STATUS: Record<string, string> = {
   uj: "új",
