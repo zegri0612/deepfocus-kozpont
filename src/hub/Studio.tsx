@@ -1,0 +1,514 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { CompanyEvent, HubAsset, HubCompanyForm, HubData } from "../lib/hub/types";
+import { CompanyForm } from "./CompanyForm";
+import { sound } from "./sound";
+import type { Studio as Engine } from "./scene";
+import { buildQueue, CHANNEL, iso, openSocial, PART, runNote, STEPS, web, type Task } from "./work";
+import "./studio.css";
+
+export type DeskActions = {
+  decide: (id: string, approve: boolean, body: string, subject: string) => Promise<boolean>;
+  sent: (id: string) => Promise<boolean>;
+  event: (id: string, kind: CompanyEvent, note: string) => Promise<boolean>;
+  save: (form: HubCompanyForm) => Promise<boolean>;
+  social: (id: string, videos: number | null) => Promise<boolean>;
+};
+/** Lefuttat egy műveletet, és siker esetén elbúcsúztatja a tárgyat. */
+type Act = (call: () => Promise<boolean>, up?: boolean) => Promise<void>;
+
+function Scene({
+  items,
+  index,
+  onReady,
+}: {
+  items: Task[];
+  index: number;
+  onReady: (e: Engine | null) => void;
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [engine, setEngine] = useState<Engine | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    let made: Engine | null = null;
+    const ro = new ResizeObserver(() => made?.resize());
+    const el = canvas.current!;
+    // A pontszámot a díszletre rajzoljuk, ezért a betűtípusnak is meg kell érkeznie.
+    const font = document.fonts.load("600 100px 'Roboto Mono'").catch(() => null);
+    Promise.all([import("./scene"), font])
+      .then(([{ createStudio }]) => {
+        if (!live) return;
+        made = createStudio(el, matchMedia("(prefers-reduced-motion: reduce)").matches);
+        ro.observe(el);
+        setEngine(made);
+        onReady(made);
+      })
+      .catch((err) => {
+        console.error("[kozpont] 3D", err);
+        if (live) setFailed(true);
+      });
+    return () => {
+      live = false;
+      ro.disconnect();
+      made?.dispose();
+      onReady(null);
+    };
+  }, [onReady]);
+  useEffect(() => {
+    engine?.show(
+      items.map((t) => ({ key: t.key, icon: t.icon, score: t.company?.score ?? null })),
+      index,
+    );
+  }, [engine, items, index]);
+  return failed ? (
+    <img className="st-still" src={`hub/ikon/${items[index]?.icon ?? "ajandek"}.webp`} alt="" />
+  ) : (
+    <canvas ref={canvas} className={engine ? "on" : undefined} aria-hidden="true" />
+  );
+}
+
+function Copy({ asset, subject, body }: { asset: HubAsset; subject: string; body: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      onClick={async () => {
+        const text = asset.channel === "email" ? `Tárgy: ${subject}\n\n${body}` : body;
+        await navigator.clipboard.writeText(text).then(
+          () => setCopied(true),
+          () => setCopied(false),
+        );
+        window.setTimeout(() => setCopied(false), 1800);
+      }}
+    >
+      {copied ? "Kimásolva" : "Másolás"}
+    </button>
+  );
+}
+
+function DraftPaper({
+  asset,
+  more,
+  actions,
+  act,
+  busy,
+}: {
+  asset: HubAsset;
+  /** van-e a cégnek másik vázlata is */
+  more: boolean;
+  actions: DeskActions;
+  act: Act;
+  busy: boolean;
+}) {
+  const [body, setBody] = useState(asset.body);
+  const [subject, setSubject] = useState(asset.subject ?? "");
+  const approved =
+    asset.approval === "jovahagyva" &&
+    body.trim() === asset.body.trim() &&
+    subject.trim() === (asset.subject ?? "").trim();
+  const approve = () => actions.decide(asset.id, true, body, subject);
+  const sent = async () => (approved || (await approve())) && (await actions.sent(asset.id));
+  const written = asset.channel === "email" || asset.channel === "linkedin" || !asset.companyId;
+  return (
+    <>
+      {asset.hypothesis && <p className="st-why">{asset.hypothesis}</p>}
+      {asset.channel === "email" && (
+        <label className="st-subject">
+          Tárgy
+          <input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} />
+        </label>
+      )}
+      <textarea
+        aria-label="Szöveg"
+        value={body}
+        maxLength={8000}
+        onChange={(e) => setBody(e.target.value)}
+      />
+      <div className="st-btns">
+        {written && !approved ? (
+          <button
+            className="main"
+            disabled={busy || !body.trim()}
+            onClick={() => (asset.companyId ? void approve() : void act(approve))}
+          >
+            Jóváhagyom
+          </button>
+        ) : (
+          <>
+            <button className="main" disabled={busy || !body.trim()} onClick={() => void act(sent)}>
+              {asset.channel === "telefon" ? "Felhívtam" : "Elküldtem"}
+            </button>
+            {asset.channel !== "telefon" && <Copy asset={asset} subject={subject} body={body} />}
+          </>
+        )}
+        <button
+          disabled={busy || !body.trim()}
+          onClick={() => {
+            const drop = () => actions.decide(asset.id, false, body, subject);
+            // Ha marad másik vázlat, a cég is a helyén marad.
+            void (more ? drop() : act(drop, false));
+          }}
+        >
+          Elvetem
+        </button>
+      </div>
+    </>
+  );
+}
+
+function StepPaper({
+  task,
+  actions,
+  act,
+  busy,
+}: {
+  task: Task;
+  actions: DeskActions;
+  act: Act;
+  busy: boolean;
+}) {
+  const [note, setNote] = useState("");
+  const c = task.company!;
+  const steps = STEPS[c.status] ?? [];
+  return (
+    <>
+      <p className="st-todo">{task.todo}</p>
+      {c.lostReason && <p className="st-why">Legutóbb: {c.lostReason}</p>}
+      {steps.length > 0 && (
+        <label className="st-subject">
+          Mit mondtak? (nem kötelező)
+          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
+        </label>
+      )}
+      <div className="st-btns">
+        {steps.map(([kind, label], i) => (
+          <button
+            key={kind}
+            className={i ? undefined : "main"}
+            disabled={busy}
+            onClick={() =>
+              void act(
+                () => actions.event(c.id, kind, note),
+                kind !== "nem_erdekli" && kind !== "most_nem",
+              )
+            }
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+const TICK = 260;
+
+/** A mai sor, mint egy objektív távolságskálája: ami a jelnél áll, arra élesít a kép. */
+function Lens({ queue, index, go }: { queue: Task[]; index: number; go: (index: number) => void }) {
+  const nav = useRef<HTMLElement>(null);
+  const [pull, setPull] = useState<number | null>(null);
+  const from = useRef({ x: 0, moved: false });
+  const narrow = () => innerWidth < 1000;
+  const limit = (i: number) => Math.max(0, Math.min(queue.length - 1, i));
+
+  // Telefonon a sáv maga görgethető: ahol megáll, arra a cégre élesít.
+  useEffect(() => {
+    if (narrow()) nav.current?.scrollTo({ left: index * TICK, behavior: "smooth" });
+  }, [index]);
+  const settle = useRef(0);
+  return (
+    <nav
+      ref={nav}
+      className={pull === null ? "st-lens" : "st-lens pull"}
+      aria-label="Mai teendők"
+      onScroll={(e) => {
+        if (!narrow()) return;
+        const left = e.currentTarget.scrollLeft;
+        clearTimeout(settle.current);
+        settle.current = window.setTimeout(() => {
+          const n = limit(Math.round(left / TICK));
+          if (n !== index) go(n);
+        }, 140);
+      }}
+      onPointerDown={(e) => {
+        if (narrow() || e.button) return;
+        from.current = { x: e.clientX, moved: false };
+        setPull(0);
+      }}
+      onPointerMove={(e) => {
+        if (pull === null) return;
+        const by = e.clientX - from.current.x;
+        if (Math.abs(by) > 6 && !from.current.moved) {
+          from.current.moved = true;
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }
+        if (from.current.moved) setPull(by);
+      }}
+      onPointerUp={() => {
+        if (pull === null) return;
+        const n = limit(Math.round(index - pull / TICK));
+        setPull(null);
+        if (from.current.moved && n !== index) go(n);
+        // A húzást lezáró kattintás még ne számítson, a következő már igen.
+        setTimeout(() => (from.current.moved = false));
+      }}
+      onPointerCancel={() => {
+        from.current.moved = false;
+        setPull(null);
+      }}
+    >
+      <div style={{ "--at": index - (pull ?? 0) / TICK } as React.CSSProperties}>
+        {queue.map((t, i) => (
+          <button
+            key={t.key}
+            aria-current={i === index}
+            onClick={() => {
+              if (!from.current.moved) go(i);
+            }}
+          >
+            <em>{t.company?.score ?? "–"}</em>
+            <span>
+              <b>{t.title}</b>
+              <small>{t.todo}</small>
+            </span>
+          </button>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
+/** A sávok közepe kerül az adatbázisba, a pont ebből jön. */
+const SOCIAL: [string, number | null][] = [
+  ["0–2", 1],
+  ["3–5", 4],
+  ["6–8", 7],
+  ["9 vagy több", 11],
+  ["Nincs oldaluk", null],
+];
+
+const EMPTY: Task[] = [
+  { key: "kesz", icon: "torta", title: "", todo: "", company: null, assets: [] },
+];
+
+export function Studio({
+  data,
+  actions,
+  focus,
+  notice,
+  onCompanies,
+  onDone,
+}: {
+  data: HubData;
+  actions: DeskActions;
+  /** a Cégek közül megnyitott cég, ha van */
+  focus: string | null;
+  notice: string;
+  onCompanies: () => void;
+  onDone: () => void;
+}) {
+  const live = useMemo(() => buildQueue(data, iso(new Date()), focus), [data, focus]);
+  const [key, setKey] = useState<string | null>(null);
+  const [at, setAt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const answer = async (id: string, videos: number | null) => {
+    setBusy(true);
+    await actions.social(id, videos);
+    setBusy(false);
+  };
+  const [out, setOut] = useState("");
+  const [edit, setEdit] = useState(false);
+  const [pick, setPick] = useState(0);
+  /** Amíg a tárgy távozik, a régi sort mutatjuk, különben kiugrana alóla a következő. */
+  const [held, setHeld] = useState<{ queue: Task[]; index: number } | null>(null);
+  const engine = useRef<Engine | null>(null);
+  const [ready] = useState(() => (e: Engine | null) => {
+    engine.current = e;
+  });
+
+  const found = live.findIndex((t) => t.key === key || t.company?.id === key);
+  const queue = held?.queue ?? live;
+  const index = held?.index ?? (found >= 0 ? found : Math.min(at, Math.max(0, live.length - 1)));
+  const task = queue[index];
+  const run = runNote(data.runs);
+
+  const go = (i: number) => {
+    if (!live.length || held) return;
+    const n = (i + live.length) % live.length;
+    if (n !== index) sound.move();
+    setAt(n);
+    setKey(live[n]!.key);
+    setEdit(false);
+    setPick(0);
+  };
+  const act: Act = async (call, up = true) => {
+    setBusy(true);
+    setHeld({ queue: live, index });
+    const ok = await call();
+    if (ok) {
+      (up ? sound.done : sound.drop)();
+      engine.current?.leave(up);
+      setOut(up ? "ok" : "no");
+      await new Promise((r) => window.setTimeout(r, 750));
+      setAt(index);
+      setKey(null);
+      setPick(0);
+      onDone();
+    }
+    setOut("");
+    setHeld(null);
+    setBusy(false);
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLElement && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+      if (e.key === "ArrowRight") go(index + 1);
+      if (e.key === "ArrowLeft") go(index - 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  // Görgetésre a következő cégre élesít. A papíron a szöveg görög, telefonon az oldal.
+  const root = useRef<HTMLElement>(null);
+  const scroll = useRef((_by: number) => {});
+  scroll.current = (by) => {
+    const n = index + by;
+    if (n >= 0 && n < live.length) go(n);
+  };
+  useEffect(() => {
+    const el = root.current!;
+    let sum = 0;
+    let rest = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (innerWidth < 1000 || (e.target as HTMLElement).closest(".st-paper")) return;
+      e.preventDefault();
+      const now = performance.now();
+      // Egy pörgetés egy lépés; a kifutó görgetést kivárjuk.
+      if (now < rest) return;
+      if (Math.sign(e.deltaY + e.deltaX) !== Math.sign(sum)) sum = 0;
+      sum += e.deltaY + e.deltaX;
+      if (Math.abs(sum) < 40) return;
+      scroll.current(Math.sign(sum));
+      sum = 0;
+      rest = now + 420;
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
+  const c = task?.company ?? null;
+  const asset = task?.assets[Math.min(pick, task.assets.length - 1)] ?? null;
+  return (
+    <section className="st" id="ma" ref={root}>
+      <Scene items={task ? queue : EMPTY} index={task ? index : 0} onReady={ready} />
+      {task ? (
+        <>
+          <div className="st-who">
+            <p className="st-count">
+              {queue.length === 1 ? "Egy teendő mára" : `${queue.length} teendő mára`}
+              {run.missed && <span role="status">{run.text}</span>}
+            </p>
+            <h1>{task.title}</h1>
+            {c?.observation && <p>{c.observation}</p>}
+            {c && (
+              <p className="st-links">
+                {c.website && (
+                  <a href={c.website} target="_blank" rel="noreferrer">
+                    {web(c.website)}
+                  </a>
+                )}
+                {c.instagram && (
+                  <a href={c.instagram} target="_blank" rel="noreferrer">
+                    Instagram
+                  </a>
+                )}
+                {c.advertiserId && (
+                  <a
+                    href={`https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=HU&view_all_page_id=${c.advertiserId}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Hirdetései
+                  </a>
+                )}
+                {c.phone && <a href={`tel:${c.phone.replace(/[^+\d]/g, "")}`}>{c.phone}</a>}
+                {c.email && <a href={`mailto:${c.email}`}>{c.email}</a>}
+                <button onClick={() => setEdit(!edit)}>Adatok</button>
+              </p>
+            )}
+            {c && c.parts.length > 0 && (
+              <ul className="st-parts" aria-label={`${c.score} pont ebből jön össze`}>
+                {c.parts.map((p) => (
+                  <li key={p.key} className={p.known ? undefined : "none"}>
+                    <b>{p.known ? p.points : "?"}</b>
+                    <small>/{p.max}</small>
+                    <i style={{ "--v": p.points / p.max } as React.CSSProperties} />
+                    <span>{PART[p.key] ?? p.key}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {c && openSocial(c) && (
+              <div className="st-ask" role="group" aria-label="Instagram">
+                <span>Hány videó van az utolsó 12 Instagram-posztjukban?</span>
+                {SOCIAL.map(([label, n]) => (
+                  <button key={label} disabled={busy} onClick={() => void answer(c.id, n)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className={`st-paper ${out}`} key={task.key}>
+            <p className="st-kind">
+              {edit ? "Adatok" : asset ? (CHANNEL[asset.channel] ?? asset.channel) : "Teendő"}
+              {c?.owner && <small>{c.owner} viszi</small>}
+            </p>
+            {!edit && task.assets.length > 1 && (
+              <div className="st-pick" role="group" aria-label="Vázlatok">
+                {task.assets.map((a, i) => (
+                  <button key={a.id} aria-pressed={a === asset} onClick={() => setPick(i)}>
+                    {i + 1}. vázlat
+                  </button>
+                ))}
+              </div>
+            )}
+            {edit && c ? (
+              <CompanyForm company={c} save={actions.save} close={() => setEdit(false)} />
+            ) : asset ? (
+              <DraftPaper
+                key={asset.id}
+                asset={asset}
+                more={task.assets.length > 1}
+                actions={actions}
+                act={act}
+                busy={busy}
+              />
+            ) : (
+              <StepPaper task={task} actions={actions} act={act} busy={busy} />
+            )}
+            {notice && (
+              <p className="st-notice" role="alert">
+                {notice}
+              </p>
+            )}
+          </div>
+          <Lens queue={queue} index={index} go={go} />
+        </>
+      ) : (
+        <div className="st-who st-end">
+          <h1>{data.companies.length ? "Mára kész vagy." : "Itt indul a napod."}</h1>
+          <p>
+            {data.companies.length
+              ? "Holnap reggel új cégek várnak."
+              : "A napi keresés hozza az első cégeket. Ismerőst már most is felvehetsz."}
+          </p>
+          <p>{run.text}</p>
+          <button className="hub-btn main" onClick={onCompanies}>
+            Cégek megnyitása
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}

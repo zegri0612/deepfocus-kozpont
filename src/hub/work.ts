@@ -1,0 +1,189 @@
+import type { CompanyEvent, HubAsset, HubCompany, HubData, HubRun } from "../lib/hub/types";
+import { HOPEFUL, TRIAL_END } from "../lib/finder/limits";
+import { iconFor } from "./iconset";
+
+/** A napi munka logikája: mi kerül a Műterembe, milyen sorrendben, és mi következhet utána. */
+export const GOOD = 70;
+const RESERVE = 50;
+export const openSocial = (c: HubCompany) =>
+  c.status === "uj" && !c.exclude && c.parts.some((p) => p.key === "keves_video" && !p.known);
+
+export const PART: Record<string, string> = {
+  arszint: "Árszint",
+  meret: "Cég mérete",
+  keves_video: "Kevés videó a social oldalán",
+  web_video: "Videó nélküli weboldal",
+  latvany: "Van mit filmezni",
+  mozdul: "Most mozdul valami",
+};
+export const CHANNEL: Record<string, string> = {
+  email: "E-mail",
+  linkedin: "LinkedIn-üzenet",
+  telefon: "Hívásvázlat",
+  ismeros: "Üzenet ismerősnek",
+  partner: "Üzenet partnernek",
+  poszt: "Poszt",
+  hirdetes: "Hirdetés",
+};
+/** Ami az adott állapotban következhet. Az első a fő gomb. */
+export const STEPS: Record<string, [CompanyEvent, string][]> = {
+  uj: [
+    ["megkerestuk", "Megkerestük"],
+    ["most_nem", "Most nem"],
+    ["nem_erdekli", "Nem hozzánk való"],
+  ],
+  folyamatban: [
+    ["valasz", "Válaszolt"],
+    ["megbeszeles", "Megbeszélés lett"],
+    ["most_nem", "Most nem"],
+    ["nem_erdekli", "Nem érdekli"],
+  ],
+  valaszolt: [
+    ["megbeszeles", "Megbeszélés lett"],
+    ["most_nem", "Most nem"],
+    ["nem_erdekli", "Nem érdekli"],
+  ],
+  megbeszeles: [
+    ["ajanlat", "Ajánlat elküldve"],
+    ["ugyfel", "Ügyfél lett"],
+    ["most_nem", "Most nem"],
+    ["nem_erdekli", "Nem érdekli"],
+  ],
+  ajanlat: [
+    ["ugyfel", "Ügyfél lett"],
+    ["most_nem", "Most nem"],
+    ["nem_erdekli", "Nem érdekli"],
+  ],
+  kesobb: [
+    ["megkerestuk", "Megkerestük"],
+    ["nem_erdekli", "Nem érdekli"],
+  ],
+};
+STEPS["csend"] = STEPS["folyamatban"]!;
+
+export const iso = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+export const day = (v: string) =>
+  new Date(v.length > 10 ? v : `${v}T12:00:00`).toLocaleDateString("hu-HU", {
+    month: "long",
+    day: "numeric",
+  });
+export const web = (v: string) => v.replace(/^https?:\/\/(www\.)?|\/$/g, "");
+export const iconOf = (c: HubCompany | null, channel?: string) =>
+  c ? iconFor(`${c.industry ?? ""} ${c.name}`) : channel === "hirdetes" ? "mikrofon" : "laptop";
+
+export type Tab = "jo" | "tartalek" | "folyamatban" | "ismeros" | "tobbi";
+export const TABS: [Tab, string][] = [
+  ["jo", "Keressük meg"],
+  ["folyamatban", "Folyamatban"],
+  ["ismeros", "Ismerősök"],
+  ["tartalek", "Tartalék"],
+  ["tobbi", "A többi"],
+];
+export function tabOf(c: HubCompany): Tab {
+  if (["folyamatban", "valaszolt", "megbeszeles", "ajanlat", "kesobb", "csend"].includes(c.status))
+    return "folyamatban";
+  if (c.status !== "uj") return "tobbi";
+  if (c.warmth === "ismeros") return "ismeros";
+  if ((c.score ?? 0) >= GOOD || (openSocial(c) && c.score! >= HOPEFUL)) return "jo";
+  return c.score === null || c.score >= RESERVE ? "tartalek" : "tobbi";
+}
+
+export type Task = {
+  key: string;
+  icon: string;
+  title: string;
+  /** egy mondat a sorban: mit kell vele csinálni */
+  todo: string;
+  company: HubCompany | null;
+  /** a cég döntésre váró vagy kiküldhető szövegei; ha több van, közülük lehet választani */
+  assets: HubAsset[];
+};
+
+const waits = (a: HubAsset) =>
+  a.approval === "var" || (a.approval === "jovahagyva" && !a.sentAt && a.companyId !== null);
+
+/** A mai sor: előbb ami esedékes, aztán a kész vázlatok, végül a legjobb új cégek. */
+export function buildQueue(data: HubData, today: string, focus: string | null): Task[] {
+  const byId = new Map(data.companies.map((c) => [c.id, c]));
+  const open = (s: string | null | undefined) => !s || s === "uj" || s === "folyamatban";
+  const drafts = data.assets.filter((a) => waits(a) && open(a.companyStatus));
+  const task = (c: HubCompany | null, assets: HubAsset[]): Task => {
+    const a = assets[0];
+    const late = c?.nextAt && c.nextAt < today;
+    return {
+      key: c?.id ?? a!.id,
+      icon: iconOf(c, a?.channel),
+      title: c?.name ?? a?.company ?? CHANNEL[a!.channel] ?? "Vázlat",
+      todo: a
+        ? assets.length > 1
+          ? `${assets.length} vázlat közül választhatsz`
+          : a.approval === "jovahagyva"
+            ? "Jóváhagyva, küldheted"
+            : a.channel === "telefon"
+              ? "Hívd fel őket"
+              : "Kész a szöveg, nézd át"
+        : c!.nextAt && c!.nextAt <= today
+          ? `${c!.nextStep || "Teendő"}${late ? `, ${day(c!.nextAt)} óta vár` : ""}`
+          : c!.nextStep || (c!.status === "uj" ? "Új cég, még nincs szöveg" : "Nincs mai teendő"),
+      company: c,
+      assets,
+    };
+  };
+  const seen = new Set<string>();
+  const list: Task[] = [];
+  const add = (c: HubCompany | null, assets: HubAsset[]) => {
+    const key = c?.id ?? assets[0]!.id;
+    if (seen.has(key)) return;
+    seen.add(key);
+    list.push(task(c, assets));
+  };
+  const draftsOf = (id: string) => drafts.filter((a) => a.companyId === id);
+  const picked = focus ? byId.get(focus) : undefined;
+  if (picked) add(picked, draftsOf(picked.id));
+  data.companies
+    .filter((c) => c.nextAt && c.nextAt <= today && !["elveszett", "ugyfel"].includes(c.status))
+    .sort((a, b) => a.nextAt!.localeCompare(b.nextAt!))
+    .forEach((c) => add(c, draftsOf(c.id)));
+  drafts
+    .map((a) => [a.companyId ? (byId.get(a.companyId) ?? null) : null, a] as const)
+    // Akit már megkerestünk, annak a másik vázlata a következő teendő napjáig pihen.
+    .filter(([c]) => !c?.nextAt || c.nextAt <= today)
+    .sort((a, b) => (b[0]?.score ?? 0) - (a[0]?.score ?? 0))
+    .forEach(([c, a]) => add(c, c ? draftsOf(c.id) : [a]));
+  data.companies
+    .filter((c) => tabOf(c) === "jo" && !c.nextAt)
+    .slice(0, 5)
+    .forEach((c) => add(c, []));
+  return list;
+}
+
+/** A legutóbbi munkanap, amikorra keresésnek kellett futnia (a mait délelőtt 9-től számítjuk). */
+function expected(now: Date): string {
+  const d = new Date(now);
+  if (d.getHours() < 9) d.setDate(d.getDate() - 1);
+  while (d.getDay() % 6 === 0) d.setDate(d.getDate() - 1);
+  return `cegkereso-${iso(d)}`;
+}
+
+/** A napi keresés állapota egy mondatban. */
+export function runNote(runs: HubRun[]): { text: string; bad: boolean; missed?: boolean } {
+  const last = runs
+    .filter((r) => r.key.startsWith("cegkereso-"))
+    .reduce<HubRun | null>((a, r) => (!a || r.key > a.key ? r : a), null);
+  if (!last) return { text: "A napi keresés még nem indult el.", bad: false };
+  const date = day(last.key.slice(10));
+  if (iso(new Date()) > TRIAL_END && last.key.slice(10) >= TRIAL_END)
+    return { text: `A próbahét ${day(TRIAL_END)} véget ért.`, bad: false };
+  if (last.key < expected(new Date()))
+    return { text: `Kimaradt a keresés. Utoljára ${date} futott.`, bad: true, missed: true };
+  if (last.status === "fut") {
+    const stuck = Date.now() - new Date(last.startedAt).getTime() > 3 * 3600_000;
+    return stuck
+      ? { text: `A keresés (${date}) elakadt.`, bad: true, missed: true }
+      : { text: "Most fut a keresés.", bad: false };
+  }
+  return last.status === "hiba"
+    ? { text: `A legutóbbi keresés (${date}) nem lett teljes. ${last.detail ?? ""}`, bad: true }
+    : { text: `Legutóbbi keresés: ${date} ${last.detail ?? ""}`, bad: false };
+}

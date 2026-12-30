@@ -1,0 +1,118 @@
+export type HubStation = { id: string; name: string; lead: string };
+export type HubNode = {
+  id: string;
+  station: string;
+  name: string;
+  steps: string[];
+  input: string[];
+  output: string[];
+  gate: "auto" | "human";
+  metric: string;
+  status: "live" | "buildable" | "account" | "legal";
+};
+export type HubNetwork = {
+  stations: HubStation[];
+  nodes: HubNode[];
+  /** adattípusok olvasható neve */
+  tokens: Record<string, string>;
+  /** jóváhagyással vagy külső adattal létrejövő kapcsolatok: cél ← források */
+  bridges: Record<string, string[]>;
+};
+
+export type HubAsset = {
+  id: string;
+  company: string | null;
+  companyId: string | null;
+  email: string | null;
+  code: string | null;
+  channel: string;
+  subject: string | null;
+  body: string;
+  hypothesis: string | null;
+  approval: "var" | "jovahagyva" | "elutasitva";
+  /** a kiküldés ideje, ha már elment */
+  sentAt: string | null;
+  companyStatus: string | null;
+};
+export type HubCompany = {
+  id: string;
+  name: string;
+  website: string | null;
+  industry: string | null;
+  status: string;
+  observation: string | null;
+  createdAt: string;
+  email: string | null;
+  phone: string | null;
+  contactName: string | null;
+  owner: string | null;
+  nextStep: string | null;
+  /** ÉÉÉÉ-HH-NN */
+  nextAt: string | null;
+  warmth: string;
+  lostReason: string | null;
+  advertiserId: string | null;
+  /** az Instagram-oldal címe, ha a kereső megtalálta */
+  instagram: string | null;
+  score: number | null;
+  parts: HubScorePart[];
+  /** miért nem jöhet szóba, ha a kereső kizárta */
+  exclude: string | null;
+  sources: string[];
+};
+/** Egy szempont pontja; known: false, ha az adatot még nem ismerjük. */
+export type HubScorePart = { key: string; points: number; max: number; known: boolean };
+export type HubCompanyForm = {
+  id?: string;
+  name: string;
+  website: string;
+  industry: string;
+  email: string;
+  phone: string;
+  contactName: string;
+  owner: string;
+  nextStep: string;
+  nextAt: string;
+  known: boolean;
+};
+export const STATUS: Record<string, string> = {
+  uj: "új",
+  folyamatban: "megkeresve",
+  valaszolt: "válaszolt",
+  megbeszeles: "megbeszélés",
+  ajanlat: "ajánlat kint",
+  ugyfel: "ügyfél",
+  kesobb: "később",
+  elveszett: "lezárva",
+  csend: "nem válaszolt",
+};
+export const COMPANY_EVENTS = [
+  "megkerestuk",
+  "valasz",
+  "megbeszeles",
+  "ajanlat",
+  "ugyfel",
+  "most_nem",
+  "nem_erdekli",
+] as const;
+export type CompanyEvent = (typeof COMPANY_EVENTS)[number];
+export type HubRun = { key: string; status: string; detail: string | null; startedAt: string };
+export type HubData = {
+  network: HubNetwork;
+  counts: {
+    companies: number;
+    waiting: number;
+    sent: number;
+    meetings: number;
+    /** az ajánlatkérések a weboldalnál vannak; amíg nincs bekötve, ismeretlen */
+    leads: number | null;
+    rules: number;
+    events: number;
+  };
+  assets: HubAsset[];
+  companies: HubCompany[];
+  runs: HubRun[];
+};
+
+export type HubResult<T> =
+  ({ ok: true } & T) | { ok: false; reason: "locked" | "error"; message?: string };

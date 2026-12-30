@@ -1,0 +1,22 @@
+{
+  "name": "deepfocus-kozpont",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "three": "^0.160.0",
+    "lucide-react": "^0.575.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/three": "^0.160.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.3"
+  }
+}
