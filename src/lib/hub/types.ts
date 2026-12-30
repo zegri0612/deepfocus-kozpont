@@ -11,14 +11,14 @@ export type HubNode = {
   status: "live" | "buildable" | "account" | "legal";
 };
 export type HubNetwork = {
+  /** a levél képének zárt kockáihoz tartozó kulcs */
+  film?: string;
   stations: HubStation[];
   nodes: HubNode[];
   /** adattípusok olvasható neve */
   tokens: Record<string, string>;
   /** jóváhagyással vagy külső adattal létrejövő kapcsolatok: cél ← források */
   bridges: Record<string, string[]>;
-  /** a levél képének kulcsa, csak belépés után jön meg */
-  film?: string;
 };
 
 export type HubAsset = {
@@ -74,6 +74,42 @@ export type HubCompany = {
   /** miért nem jöhet szóba, ha a kereső kizárta */
   exclude: string | null;
   sources: string[];
+  /** a filmötlet nyitóképe leírva; ebből rajzolódik az első képkocka */
+  frame: HubFrame | null;
+  /** hány levél ment ki eddig, és mikor az utolsó */
+  mails: number;
+  lastMail: string | null;
+};
+export type HubFrame = { scene: string; sound?: string; why?: string };
+/** Friss jel: miért éppen most érdemes írni nekik. */
+export type HubSignal = {
+  id: string;
+  companyId: string | null;
+  name: string;
+  kind: "nyitas" | "termek" | "esemeny" | "hirdetes" | "marketinges" | "egyeb";
+  strength: number;
+  text: string;
+  url: string;
+  seenOn: string;
+};
+export type HubKnowledge = {
+  kind: "iparag" | "profil" | "kerdes" | "verseny";
+  key: string;
+  title: string;
+  body: Record<string, unknown>;
+  sources: string[];
+  score: number | null;
+  picked: boolean;
+  updatedAt: string;
+};
+export type HubWeek = {
+  from: string;
+  companies: number;
+  sent: number;
+  replies: number;
+  meetings: number;
+  offers: number;
+  noes: number;
 };
 /** Egy szempont pontja; known: false, ha az adatot még nem ismerjük. */
 export type HubScorePart = {
@@ -184,6 +220,10 @@ export type HubData = {
   companies: HubCompany[];
   chances: HubChance[];
   runs: HubRun[];
+  signals: HubSignal[];
+  knowledge: HubKnowledge[];
+  /** ez a hét és az előző */
+  weeks: HubWeek[];
 };
 
 export type HubResult<T> =

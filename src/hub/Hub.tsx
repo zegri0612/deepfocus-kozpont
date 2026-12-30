@@ -9,6 +9,7 @@ import {
   hubDecide,
   hubLoad,
   hubMarkSent,
+  hubPick,
   hubSaveCompany,
   hubSignOut,
   hubScore,
@@ -22,10 +23,11 @@ import { Gate, GateFrame } from "./Gate";
 import { Hero } from "./Hero";
 import { LivePic } from "./LivePic";
 import { Chances } from "./Chances";
+import { Knowledge } from "./Knowledge";
 import { Companies } from "./Companies";
 import { muted, setMuted } from "./sound";
 import { Studio, type DeskActions } from "./Studio";
-import { chanceTodo, day, iso, OFFER, OFFERS, runName, type Offer } from "./work";
+import { chanceTodo, day, health, iso, OFFER, OFFERS, runName, type Offer } from "./work";
 import "./hub.css";
 
 const ORDER = [
@@ -60,6 +62,7 @@ const VIEWS: [string, string][] = [
   ["weboldalak", OFFER.web],
   ["ugynoksegek", OFFER.partner],
   ["lehetosegek", "Lehetőség"],
+  ["tudas", "Tudás"],
   ["halozat", "Hálózat"],
 ];
 /** A listák címe. A „video” és az „ugynokseg” a hálózat egy-egy alállomása, ezért más nevet kaptak. */
@@ -153,6 +156,8 @@ export function Hub() {
       siteLook: (id, look) => run(() => siteLook({ data: { id, look } })),
       score: (id, points, note) => run(() => score({ data: { id, points, note } })),
       chance: (id, status, who, note) => run(() => hubChance({ data: { id, status, who, note } })),
+      pick: (kind, key, picked, answer) =>
+        run(() => hubPick({ data: { kind, key, picked, ...(answer ? { answer } : {}) } })),
     };
   }, [refresh, decide, markSent, event, save, social, score, siteLook]);
 
@@ -264,6 +269,7 @@ function Board({
     }
   }, []);
   const due = useMemo(() => chanceTodo(data.chances, iso(new Date())), [data.chances]);
+  const broken = useMemo(() => health(data.runs, new Date()).filter((j) => j.bad), [data.runs]);
   const raw = useHash();
   const hash = raw === "cegek" ? listOf(lane) : raw;
   const go = useCallback(
@@ -333,6 +339,7 @@ function Board({
             >
               {label}
               {id === "lehetosegek" && due.length > 0 && <i aria-label={`${due.length} teendő`}>{due.length}</i>}
+              {id === "tudas" && broken.length > 0 && <i aria-label={`${broken.length} munka nincs rendben`}>{broken.length}</i>}
             </button>
           ))}
           <span className="hub-own">
@@ -366,6 +373,18 @@ function Board({
           data={data}
           actions={actions}
           notice={notice}
+          onOpen={(id, offer) => {
+            setFocus(id);
+            choose(offer);
+            go("");
+          }}
+        />
+      ) : view === "tudas" ? (
+        <Knowledge
+          data={data}
+          actions={actions}
+          notice={notice}
+          go={go}
           onOpen={(id, offer) => {
             setFocus(id);
             choose(offer);

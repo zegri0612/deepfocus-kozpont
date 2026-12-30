@@ -301,3 +301,64 @@ const FIXED = [
   [255, 127, 202],
   [255, 255, 255],
 ];
+
+/**
+ * Az első képkocka: a filmötlet nyitóképe leírva, egy felragasztott papíron. Kódból rajzoljuk, nincs benne
+ * kép a cégről és nincs AI-kép, ezért jelölni sem kell.
+ */
+export type Frame = { scene: string; sound?: string; file: string };
+export const FRAME_W = 1200;
+export const FRAME_H = 760;
+export async function drawFrame(canvas: HTMLCanvasElement, f: Frame) {
+  const [logo] = await Promise.all([
+    image(logoUrl),
+    document.fonts.load("600 40px 'Roboto Mono'", "aőű"),
+    document.fonts.load("400 20px Inter", "aőű"),
+  ]);
+  canvas.width = FRAME_W;
+  canvas.height = FRAME_H;
+  const c = canvas.getContext("2d")!;
+  c.textBaseline = "alphabetic";
+  c.fillStyle = BG;
+  c.fillRect(0, 0, FRAME_W, FRAME_H);
+  const w = 1072;
+  const h = 584;
+  at(c, 64, 62, w, h, -0.7, () => {
+    paper(c, w, h);
+    const inner = { x: 20, y: 20, w: w - 40, h: h - 20 - 66 };
+    c.fillStyle = "#1c1c1c";
+    c.fillRect(inner.x, inner.y, inner.w, inner.h);
+    const room = { w: inner.w - 104, h: inner.h - 96 - (f.sound ? 52 : 0) };
+    let size = 50;
+    let lines: string[] = [];
+    for (; size >= 24; size -= 2) {
+      const max = Math.floor(room.w / (size * 0.555));
+      lines = [""];
+      for (const word of f.scene.trim().split(/\s+/)) {
+        const line = lines[lines.length - 1]!;
+        if ([...line, ...word].length + 1 > max && line) lines.push(word);
+        else lines[lines.length - 1] = line ? `${line} ${word}` : word;
+      }
+      if (lines.length * size * 1.22 <= room.h) break;
+    }
+    const top = inner.y + 60 + (room.h - lines.length * size * 1.22) / 2;
+    lines.forEach((l, i) => mono(c, l, inner.x + 52, top + size * 0.8 + i * size * 1.22, size, "#fff"));
+    if (f.sound) {
+      c.font = "400 24px Inter, sans-serif";
+      c.fillStyle = "#b4b4b4";
+      c.fillText(`Hang: ${f.sound}`, inner.x + 52, inner.y + inner.h - 34, inner.w - 104);
+    }
+    mono(c, f.file, 22, h - 24, 27, BG);
+  });
+  at(c, 96, 38, 300, 54, -2.4, () => {
+    tape(c, 300, 54, 5);
+    mono(c, "Az első kép", 48, 36, 29, BG);
+  });
+  const lh = 28;
+  c.drawImage(logo, 66, FRAME_H - 38 - lh, (logo.width / logo.height) * lh, lh);
+  c.font = "400 21px Inter, sans-serif";
+  c.fillStyle = "#d8d8d8";
+  c.textAlign = "right";
+  c.fillText("deepfocus.hu", FRAME_W - 66, FRAME_H - 44);
+  c.textAlign = "left";
+}

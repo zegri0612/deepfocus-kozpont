@@ -70,6 +70,11 @@ export const hubChance = ({
 }: {
   data: { id: string; status: ChanceStatus; who: string[]; note: string };
 }): Done => call("chance", data);
+export const hubPick = ({
+  data,
+}: {
+  data: { kind: "iparag" | "kerdes"; key: string; picked: boolean; answer?: string };
+}): Done => call("pick", data);
 export const hubCompanyEvent = ({
   data,
 }: {

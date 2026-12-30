@@ -2,12 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { hubShot } from "../lib/hub/functions";
 import type { ChanceStatus, CompanyEvent, HubAsset, HubCompany, HubCompanyForm, HubData } from "../lib/hub/types";
 import { CompanyForm, Consent, formOf } from "./CompanyForm";
+import { FrameView } from "./FrameView";
+import { check } from "../lib/hub/check";
 import { PosterView } from "./PosterView";
 import { applyOwn, ownOf, ScorePaper } from "./ScorePaper";
 import { sound } from "./sound";
 import type { Studio as Engine } from "./scene";
-import { BLANK, buildQueue, CHANNEL, draftName, isMail, iso, byTrade, central, OFFER, OFFERS, openLook, openSocial, PART, runNote, stepsOf, tradeOf, web, type Offer, type Task } from "./work";
+import { BLANK, buildQueue, CHANNEL, draftName, isMail, iso, byTrade, central, OFFER, OFFERS, openLook, openSocial, PART, profileOf, runNote, stepsOf, tradeOf, web, type Offer, type Task } from "./work";
 import "./studio.css";
+import "./knowledge.css";
 
 export type DeskActions = {
   decide: (id: string, approve: boolean, body: string, subject: string) => Promise<boolean>;
@@ -18,6 +21,7 @@ export type DeskActions = {
   siteLook: (id: string, look: "elavult" | "kozepes" | "szep") => Promise<boolean>;
   score: (id: string, points: Record<string, number>, note: string) => Promise<boolean>;
   chance: (id: string, status: ChanceStatus, who: string[], note: string) => Promise<boolean>;
+  pick: (kind: "iparag" | "kerdes", key: string, picked: boolean, answer?: string) => Promise<boolean>;
 };
 /** Lefuttat egy műveletet, és siker esetén elbúcsúztatja a tárgyat. */
 type Act = (call: () => Promise<boolean>, up?: boolean) => Promise<void>;
@@ -170,6 +174,23 @@ function DraftPaper({
     asset.approval === "jovahagyva" &&
     body.trim() === asset.body.trim() &&
     subject.trim() === (asset.subject ?? "").trim();
+  const flaws = useMemo(
+    () =>
+      asset.companyId
+        ? check({
+            channel: asset.channel,
+            variant: asset.variant,
+            subject,
+            body,
+            company: asset.company,
+            known: company
+              ? [company.name, company.observation, company.industry, company.frame?.scene, asset.variant.startsWith("utankovetes") ? asset.subject : ""].join(" ")
+              : "",
+          })
+        : [],
+    [asset, company, subject, body],
+  );
+  const stop = flaws.some((f) => f.level === "stop");
   const approve = () => actions.decide(asset.id, true, body, subject);
   const sent = async () => (approved || (await approve())) && (await actions.sent(asset.id));
   const written = asset.channel === "email" || asset.channel === "linkedin" || !asset.companyId;
@@ -178,13 +199,19 @@ function DraftPaper({
   if (tabs && part !== "szoveg")
     return (
       <>
-        <LetterTabs part={part} site={site} set={setPart} />
-        {part === "kep" ? <PosterView title={subject} name={asset.company!} offer={offer} /> : <SiteShot company={company!} />}
+        <LetterTabs part={part} site={site} frame={Boolean(company?.frame)} set={setPart} />
+        {part === "kep" ? (
+          <PosterView title={subject} name={asset.company!} offer={offer} />
+        ) : part === "kocka" ? (
+          <FrameView frame={company!.frame!} name={asset.company!} />
+        ) : (
+          <SiteShot company={company!} />
+        )}
       </>
     );
   return (
     <>
-      {tabs && <LetterTabs part={part} site={site} set={setPart} />}
+      {tabs && <LetterTabs part={part} site={site} frame={Boolean(company?.frame)} set={setPart} />}
       {tabs && company && !company.email && <AddMail company={company} save={actions.save} />}
       {asset.hypothesis && <p className="st-why">{asset.hypothesis}</p>}
       {isMail(asset) && (
@@ -199,18 +226,29 @@ function DraftPaper({
         maxLength={8000}
         onChange={(e) => setBody(e.target.value)}
       />
+      {flaws.length > 0 ? (
+        <ul className="st-flaws" aria-label="Amit a Minőségőr talált" aria-live="polite">
+          {flaws.map((f) => (
+            <li key={f.text} className={f.level}>
+              {f.text}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        asset.companyId && !asset.sentAt && <p className="st-ok">Átnéztem, nem találtam benne hibát.</p>
+      )}
       <div className="st-btns">
         {written && !approved ? (
           <button
             className="main"
-            disabled={busy || !body.trim()}
+            disabled={busy || stop || !body.trim()}
             onClick={() => (asset.companyId ? void approve() : void act(approve))}
           >
             Jóváhagyom
           </button>
         ) : (
           <>
-            <button className="main" disabled={busy || !body.trim()} onClick={() => void act(sent)}>
+            <button className="main" disabled={busy || stop || !body.trim()} onClick={() => void act(sent)}>
               Elküldtem
             </button>
             <Copy asset={asset} subject={subject} body={body} />
@@ -231,10 +269,11 @@ function DraftPaper({
   );
 }
 
-type LetterPart = "szoveg" | "kep" | "oldal";
+type LetterPart = "szoveg" | "kep" | "kocka" | "oldal";
 /** A levél szövege és mozgó képe; weboldal-ajánlatnál a cég mostani oldala is. */
-function LetterTabs({ part, site, set }: { part: LetterPart; site: boolean; set: (v: LetterPart) => void }) {
+function LetterTabs({ part, site, frame, set }: { part: LetterPart; site: boolean; frame: boolean; set: (v: LetterPart) => void }) {
   const tabs: [LetterPart, string][] = [["szoveg", "Szöveg"], ["kep", "Kép"]];
+  if (frame) tabs.push(["kocka", "Első kép"]);
   if (site) tabs.push(["oldal", "Az oldaluk"]);
   return (
     <div className="st-pick" role="group" aria-label="A levél részei">
@@ -247,13 +286,70 @@ function LetterTabs({ part, site, set }: { part: LetterPart; site: boolean; set:
   );
 }
 
+/** Felkészítő: megbeszélés előtt egy lapon, amit tudunk róluk, és három kérdés. */
+function Prep({ company: c, data }: { company: HubCompany; data: HubData }) {
+  const profile = profileOf(c, data);
+  const texts = (k: string) => (Array.isArray(profile?.body[k]) ? (profile!.body[k] as unknown[]).filter((x): x is string => typeof x === "string") : []);
+  const signals = data.signals.filter((s) => s.companyId === c.id);
+  const sent = data.assets.find((a) => a.companyId === c.id && a.channel === "email" && a.sentAt);
+  return (
+    <div className="st-prep">
+      {c.observation && (
+        <div>
+          <h4>Amit tudunk róluk</h4>
+          <p>{c.observation}</p>
+        </div>
+      )}
+      {signals.length > 0 && (
+        <div>
+          <h4>Most ez történik náluk</h4>
+          <ul>
+            {signals.map((s) => (
+              <li key={s.id}>{s.text}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {sent?.subject && (
+        <div>
+          <h4>Az ötlet, amire válaszoltak</h4>
+          <p>{sent.subject}</p>
+        </div>
+      )}
+      {c.frame && <FrameView frame={c.frame} name={c.name} />}
+      {texts("questions").length > 0 && (
+        <div>
+          <h4>Három kérdés, amit tegyetek fel</h4>
+          <ol>
+            {texts("questions").slice(0, 3).map((q) => (
+              <li key={q}>{q}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {texts("fears").length > 0 && (
+        <div>
+          <h4>Amitől tarthatnak</h4>
+          <ul>
+            {texts("fears").slice(0, 3).map((q) => (
+              <li key={q}>{q}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function StepPaper({
+  data,
   task,
   actions,
   act,
   stay,
   busy,
 }: {
+  data: HubData;
   task: Task;
   actions: DeskActions;
   act: Act;
@@ -265,6 +361,8 @@ function StepPaper({
   const [naming, setNaming] = useState(false);
   const c = task.company!;
   const steps = stepsOf(c);
+  const meets = ["valaszolt", "megbeszeles", "ajanlat"].includes(c.status);
+  const [prep, setPrep] = useState(false);
   if (naming)
     return (
       <CompanyForm
@@ -275,7 +373,18 @@ function StepPaper({
     );
   return (
     <>
-      <p className="st-todo">{task.todo}</p>
+      {meets && (
+        <div className="st-pick" role="group" aria-label="Teendő vagy felkészülés">
+          <button aria-pressed={!prep} onClick={() => setPrep(false)}>
+            Teendő
+          </button>
+          <button aria-pressed={prep} onClick={() => setPrep(true)}>
+            Felkészülés
+          </button>
+        </div>
+      )}
+      {prep && meets && <Prep company={c} data={data} />}
+      <p className="st-todo" hidden={prep && meets}>{task.todo}</p>
       {c.lostReason && <p className="st-why">Legutóbb: {c.lostReason}</p>}
       {steps.length > 0 && (
         <label className="st-subject">
@@ -643,6 +752,18 @@ export function Studio({
               {task.title}
             </h1>
             {c?.observation && <Seen key={c.id} text={c.observation} />}
+            {c &&
+              data.signals
+                .filter((s) => s.companyId === c.id)
+                .slice(0, 1)
+                .map((s) => (
+                  <p key={s.id} className="st-now">
+                    <a href={s.url} target="_blank" rel="noreferrer">
+                      Friss jel
+                    </a>
+                    : {s.text}
+                  </p>
+                ))}
             {c && (
               <p className="st-links">
                 {c.website && (
@@ -777,7 +898,7 @@ export function Studio({
                 busy={busy}
               />
             ) : (
-              <StepPaper key={task.key} task={task} actions={actions} act={act} stay={stay} busy={busy} />
+              <StepPaper key={task.key} data={data} task={task} actions={actions} act={act} stay={stay} busy={busy} />
             )}
             {notice && (
               <p className="st-notice" role="alert">
