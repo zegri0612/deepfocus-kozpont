@@ -6,7 +6,7 @@ import type { DeskActions } from "./Studio";
 import { ALL, byTrade, day, iconOf, iso, runNote, TABS, tabOf, type Offer, type Tab } from "./work";
 import "./studio.css";
 
-const TITLE = { video: "Akinek videó kell", web: "Akinek weboldal kell" };
+const TITLE = { video: "Akinek videó kell", web: "Akinek weboldal kell", partner: "Ügynökségek, akiknek gyárthatunk" };
 
 /** Egy lista cégei szakmák szerint. A kártyán az a tárgy áll, amit árulnak; kattintásra a Műteremben nyílik meg. */
 export function Companies({

@@ -73,7 +73,7 @@ export function CompanyForm({
       {field("email", "E-mail", "email")}
       {field("phone", "Telefon", "tel")}
       <label>
-        Mi kell neki
+        Melyik listára
         <select value={f.offer} onChange={(e) => setF({ ...f, offer: e.target.value as Offer })}>
           {OFFERS.map((o) => (
             <option key={o} value={o}>

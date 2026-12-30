@@ -97,10 +97,13 @@ body:has(.hub) {
   font-size: 15px;
   color: var(--soft);
 }
-.hub-top nav > * {
+.hub-own {
+  display: contents;
+}
+.hub-top nav button {
   padding-block: 10px;
 }
-.hub-top nav > *:hover,
+.hub-top nav button:hover,
 .hub-top nav [aria-current] {
   color: #fff;
 }

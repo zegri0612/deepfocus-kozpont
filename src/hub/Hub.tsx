@@ -23,7 +23,7 @@ import { LivePic } from "./LivePic";
 import { Companies } from "./Companies";
 import { muted, setMuted } from "./sound";
 import { Studio, type DeskActions } from "./Studio";
-import { day, OFFER, type Offer } from "./work";
+import { day, OFFER, OFFERS, type Offer } from "./work";
 import "./hub.css";
 
 const ORDER = [
@@ -51,20 +51,22 @@ const FLOW: Edge[] = [
   ["fogadas", "memoria"],
   ["memoria", "kutato"],
 ];
-/** A nézetek: a napi munka, a két külön lista, és a rendszer térképe. */
+/** A nézetek: a napi munka, a három külön lista, és a rendszer térképe. */
 const VIEWS: [string, string][] = [
   ["", "Ma"],
   ["videok", OFFER.video],
   ["weboldalak", OFFER.web],
+  ["ugynoksegek", OFFER.partner],
   ["halozat", "Hálózat"],
 ];
-/** A két lista címe. A „video” a hálózat egyik alállomása, ezért más nevet kaptak. */
-const LISTS: Record<string, Offer> = { videok: "video", weboldalak: "web" };
-const listOf = (o: Offer) => (o === "web" ? "weboldalak" : "videok");
+/** A listák címe. A „video” és az „ugynokseg” a hálózat egy-egy alállomása, ezért más nevet kaptak. */
+const LISTS: Record<string, Offer> = { videok: "video", weboldalak: "web", ugynoksegek: "partner" };
+const listOf = (o: Offer) => Object.keys(LISTS).find((k) => LISTS[k] === o)!;
 const LANE = "df_lista";
 const savedLane = (): Offer => {
   try {
-    return localStorage.getItem(LANE) === "web" ? "web" : "video";
+    const o = localStorage.getItem(LANE);
+    return OFFERS.find((x) => x === o) ?? "video";
   } catch {
     return "video";
   }
@@ -247,7 +249,7 @@ function Board({
   useEffect(() => unlockFilm(net.film), [net.film]);
   const [focus, setFocus] = useState<string | null>(null);
   const [silent, setSilent] = useState(muted);
-  /** Videó vagy weboldal: a két lista mindenhol külön látszik, és a választást megjegyezzük. */
+  /** Videó, weboldal vagy ügynökség: a listák mindenhol külön látszanak, és a választást megjegyezzük. */
   const [lane, setLane] = useState<Offer>(savedLane);
   const choose = useCallback((o: Offer) => {
     setLane(o);
@@ -320,15 +322,17 @@ function Board({
               {label}
             </button>
           ))}
-          <button
-            onClick={() => {
-              setMuted(!silent);
-              setSilent(!silent);
-            }}
-          >
-            {silent ? "Hang be" : "Hang ki"}
-          </button>
-          <button onClick={() => void onLeave()}>Kilépés</button>
+          <span className="hub-own">
+            <button
+              onClick={() => {
+                setMuted(!silent);
+                setSilent(!silent);
+              }}
+            >
+              {silent ? "Hang be" : "Hang ki"}
+            </button>
+            <button onClick={() => void onLeave()}>Kilépés</button>
+          </span>
         </nav>
       </header>
 

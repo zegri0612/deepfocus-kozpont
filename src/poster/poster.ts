@@ -4,10 +4,10 @@ import logoUrl from "../deepfocus-logo.svg";
  * A levél képe: négy felragasztott munka (reklám, short, AI, weboldal), és mellettük a cég üres kockája.
  * Sablon a négy munka és az elrendezés; cégenként csak a cím és a fájlnév más.
  */
-export type Poster = { title: string; file: string };
+export type Poster = { title: string; file: string; /** ügynökségnek készül: weboldal nélkül, mert azt lehet, hogy ők is árulnak */ agency?: boolean };
 
 /** Fájlnév a cég kockája alá: `brillancy.mov`, weboldal-ajánlatnál `brillancy.html`. */
-export function fileOf(name: string, offer: "video" | "web"): string {
+export function fileOf(name: string, offer: "video" | "web" | "partner"): string {
   const words = name.toLocaleLowerCase("hu").replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ");
   while (words.length > 1 && [...words.join("_")].length > 28) words.pop();
   return `${words.join("_")}.${offer === "web" ? "html" : "mov"}`;
@@ -41,6 +41,10 @@ const CARDS: Card[] = [
   { strip: "a", label: "ai.mov", x: 44, y: 262, w: 296, h: 195, turn: 1.6, note: "AI-VAL KÉSZÜLT" },
   { strip: "s", label: "short.mov", x: 372, y: 22, w: 142, h: 233, turn: 2.3 },
 ];
+/** Weboldal nélkül a short lesz nagyobb, és középre kerül a jobb oldalon. */
+const AGENCY_CARDS: Card[] = CARDS.filter((k) => k.strip !== "w").map((k) =>
+  k.strip === "s" ? { ...k, x: 360, y: 92, w: 166, h: 272 } : k,
+);
 
 /**
  * A kockák ügyfélanyagok, ez a tároló viszont nyilvános: egyetlen titkosított fájlban vannak, a kulcsot
@@ -165,7 +169,7 @@ function draw(c: CanvasRenderingContext2D, f: Film, p: Poster, n: number) {
   c.imageSmoothingQuality = "high";
   c.fillStyle = BG;
   c.fillRect(0, 0, W, H);
-  for (const k of CARDS) {
+  for (const k of p.agency ? AGENCY_CARDS : CARDS) {
     const w = k.w + 2 * PAD;
     const h = k.h + PAD + FOOT;
     at(c, k.x, k.y, w, h, k.turn, () => {
@@ -200,7 +204,8 @@ function draw(c: CanvasRenderingContext2D, f: Film, p: Poster, n: number) {
   });
   at(c, 38, 490, 280, 38, -1.8, () => {
     tape(c, 280, 38, 5);
-    mono(c, "A következő az Önöké.", 24, 25.5, 20, BG);
+    if (p.agency) mono(c, "Az Önök neve alatt is.", 18, 25.5, 20, BG);
+    else mono(c, "A következő az Önöké.", 24, 25.5, 20, BG);
   });
   const lh = 20;
   c.drawImage(f.logo, 26, H - 24 - lh, (f.logo.width / f.logo.height) * lh, lh);

@@ -6,7 +6,7 @@ import { PosterView } from "./PosterView";
 import { applyOwn, ownOf, ScorePaper } from "./ScorePaper";
 import { sound } from "./sound";
 import type { Studio as Engine } from "./scene";
-import { BLANK, buildQueue, CHANNEL, iso, byTrade, central, OFFER, OFFERS, openLook, openSocial, PART, runNote, STEPS, tradeOf, web, type Offer, type Task } from "./work";
+import { BLANK, buildQueue, CHANNEL, iso, byTrade, central, OFFER, OFFERS, openLook, openSocial, PART, runNote, stepsOf, tradeOf, web, type Offer, type Task } from "./work";
 import "./studio.css";
 
 export type DeskActions = {
@@ -155,7 +155,7 @@ function DraftPaper({
 }: {
   asset: HubAsset;
   company: HubCompany | null;
-  offer: "video" | "web";
+  offer: Offer;
   /** van-e a cégnek másik vázlata is */
   more: boolean;
   actions: DeskActions;
@@ -259,7 +259,7 @@ function StepPaper({
 }) {
   const [note, setNote] = useState("");
   const c = task.company!;
-  const steps = STEPS[c.status] ?? [];
+  const steps = stepsOf(c);
   return (
     <>
       <p className="st-todo">{task.todo}</p>
@@ -437,7 +437,7 @@ export function Studio({
 }) {
   const lanes = useMemo(() => {
     const today = iso(new Date());
-    return { video: buildQueue(data, today, focus, "video"), web: buildQueue(data, today, focus, "web") };
+    return Object.fromEntries(OFFERS.map((o) => [o, buildQueue(data, today, focus, o)])) as Record<Offer, Task[]>;
   }, [data, focus]);
   const [trade, setTrade] = useState("");
   const trades = useMemo(() => byTrade(lanes[lane], (t) => t.company), [lanes, lane]);
@@ -763,13 +763,13 @@ export function Studio({
           <h1>
             {!data.companies.length
               ? "Itt indul a napod."
-              : lane === "web"
-                ? "A weboldalakkal mára kész vagy."
-                : "A videókkal mára kész vagy."}
+              : { video: "A videókkal mára kész vagy.", web: "A weboldalakkal mára kész vagy.", partner: "Az ügynökségekkel kész vagy." }[lane]}
           </h1>
           <p>
             {data.companies.length
-              ? "Holnap reggel új cégek várnak."
+              ? lane === "partner"
+                ? "Hétfőnként új ügynökségek várnak."
+                : "Holnap reggel új cégek várnak."
               : "A napi keresés hozza az első cégeket. Ismerőst már most is felvehetsz."}
           </p>
           <p>{run.text}</p>

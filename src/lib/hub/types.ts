@@ -43,7 +43,7 @@ export type HubCompany = {
   industry: string | null;
   status: string;
   /** mit ajánlunk nekik: videót vagy weboldalt; ettől függ a pontozás is */
-  offer: "video" | "web";
+  offer: "video" | "web" | "partner";
   observation: string | null;
   createdAt: string;
   email: string | null;
@@ -94,7 +94,7 @@ export type HubCompanyForm = {
   nextAt: string;
   known: boolean;
   /** melyik listán van: videó vagy weboldal kell neki */
-  offer: "video" | "web";
+  offer: "video" | "web" | "partner";
   /** névre szóló címnél: hozzájárult, hogy írjunk neki */
   consent?: boolean;
   /** üres, ha az oldal válasszon */

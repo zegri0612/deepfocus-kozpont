@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { fileOf, H, makeGif, play, W } from "../poster/poster";
+import { fileOf, H, makeGif, play, W, type Poster } from "../poster/poster";
+import type { Offer } from "./work";
 
 /** A levél képe, ahogy a cég látni fogja. A címe a levél tárgya, ezért ha az változik, a kép is. */
-export function PosterView({ title, name, offer }: { title: string; name: string; offer: "video" | "web" }) {
+export function PosterView({ title, name, offer }: { title: string; name: string; offer: Offer }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const poster = useRef({ title, file: "" });
-  poster.current = { title: title.trim() || name, file: fileOf(name, offer) };
+  const poster = useRef<Poster>({ title, file: "" });
+  poster.current = { title: title.trim() || name, file: fileOf(name, offer), agency: offer === "partner" };
   const [state, setState] = useState<"var" | "kesz" | "dolgozik" | "hiba">("var");
   useEffect(() => {
     let stop = () => {};
