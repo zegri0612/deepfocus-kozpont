@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CompanyEvent, HubAsset, HubCompanyForm, HubData } from "../lib/hub/types";
 import { CompanyForm } from "./CompanyForm";
+import { PosterView } from "./PosterView";
 import { applyOwn, ownOf, ScorePaper } from "./ScorePaper";
 import { sound } from "./sound";
 import type { Studio as Engine } from "./scene";
-import { BLANK, buildQueue, CHANNEL, iso, openSocial, PART, runNote, STEPS, web, type Task } from "./work";
+import { BLANK, buildQueue, CHANNEL, iso, OFFER, openLook, openSocial, PART, runNotes, STEPS, web, type Task } from "./work";
 import "./studio.css";
 
 export type DeskActions = {
@@ -13,6 +14,7 @@ export type DeskActions = {
   event: (id: string, kind: CompanyEvent, note: string) => Promise<boolean>;
   save: (form: HubCompanyForm) => Promise<boolean>;
   social: (id: string, videos: number | null) => Promise<boolean>;
+  siteLook: (id: string, look: "elavult" | "kozepes" | "szep") => Promise<boolean>;
   score: (id: string, points: Record<string, number>, note: string) => Promise<boolean>;
 };
 /** Lefuttat egy műveletet, és siker esetén elbúcsúztatja a tárgyat. */
@@ -89,12 +91,14 @@ function Copy({ asset, subject, body }: { asset: HubAsset; subject: string; body
 
 function DraftPaper({
   asset,
+  offer,
   more,
   actions,
   act,
   busy,
 }: {
   asset: HubAsset;
+  offer: "video" | "web";
   /** van-e a cégnek másik vázlata is */
   more: boolean;
   actions: DeskActions;
@@ -103,6 +107,7 @@ function DraftPaper({
 }) {
   const [body, setBody] = useState(asset.body);
   const [subject, setSubject] = useState(asset.subject ?? "");
+  const [picture, setPicture] = useState(false);
   const approved =
     asset.approval === "jovahagyva" &&
     body.trim() === asset.body.trim() &&
@@ -110,8 +115,17 @@ function DraftPaper({
   const approve = () => actions.decide(asset.id, true, body, subject);
   const sent = async () => (approved || (await approve())) && (await actions.sent(asset.id));
   const written = asset.channel === "email" || asset.channel === "linkedin" || !asset.companyId;
+  const tabs = asset.channel === "email" && asset.company !== null;
+  if (tabs && picture)
+    return (
+      <>
+        <LetterTabs picture={picture} set={setPicture} />
+        <PosterView title={subject} name={asset.company!} offer={offer} />
+      </>
+    );
   return (
     <>
+      {tabs && <LetterTabs picture={picture} set={setPicture} />}
       {asset.hypothesis && <p className="st-why">{asset.hypothesis}</p>}
       {asset.channel === "email" && (
         <label className="st-subject">
@@ -154,6 +168,20 @@ function DraftPaper({
         </button>
       </div>
     </>
+  );
+}
+
+/** A levél két fele: a szöveg és a mozgó kép. */
+function LetterTabs({ picture, set }: { picture: boolean; set: (v: boolean) => void }) {
+  return (
+    <div className="st-pick" role="group" aria-label="A levél részei">
+      <button aria-pressed={!picture} onClick={() => set(false)}>
+        Szöveg
+      </button>
+      <button aria-pressed={picture} onClick={() => set(true)}>
+        Kép
+      </button>
+    </div>
   );
 }
 
@@ -311,6 +339,12 @@ const SOCIAL: [string, number | null][] = [
   ["Nincs oldaluk", null],
 ];
 
+const LOOKS: [string, "elavult" | "kozepes" | "szep"][] = [
+  ["Elavult", "elavult"],
+  ["Közepes", "kozepes"],
+  ["Szép", "szep"],
+];
+
 const EMPTY: Task[] = [
   { key: "kesz", icon: "torta", title: "", todo: "", company: null, assets: [] },
 ];
@@ -358,7 +392,7 @@ export function Studio({
   const queue = held?.queue ?? live;
   const index = held?.index ?? (found >= 0 ? found : Math.min(at, Math.max(0, live.length - 1)));
   const task = queue[index];
-  const run = runNote(data.runs);
+  const runs = runNotes(data.runs);
 
   const go = (i: number) => {
     if (!live.length || held) return;
@@ -427,7 +461,7 @@ export function Studio({
   }, []);
 
   const c = task?.company ?? null;
-  const parts = c ? (c.parts.length ? c.parts : BLANK) : [];
+  const parts = c ? (c.parts.length ? c.parts : BLANK[c.offer]) : [];
   const shown = scoring ? applyOwn(parts, scoring.own) : parts;
   const openScore = (at: string) => {
     setEdit(false);
@@ -453,8 +487,9 @@ export function Studio({
           <div className="st-who">
             <p className="st-count">
               {queue.length === 1 ? "Egy teendő mára" : `${queue.length} teendő mára`}
-              {run.missed && <span role="status">{run.text}</span>}
+              {runs.map((run) => run.missed && <span key={run.text} role="status">{run.text}</span>)}
             </p>
+            {c && <p className="st-offer">{OFFER[c.offer]}ajánlat</p>}
             <h1
               style={
                 {
@@ -519,6 +554,30 @@ export function Studio({
                 ))}
               </ul>
             )}
+            {c && openLook(c) && (
+              <div className="st-ask" role="group" aria-label="A weboldaluk kinézete">
+                <span>
+                  Nézd meg az{" "}
+                  <a href={c.website ?? undefined} target="_blank" rel="noreferrer">
+                    oldalukat
+                  </a>
+                  . Milyen?
+                </span>
+                {LOOKS.map(([label, look]) => (
+                  <button
+                    key={look}
+                    disabled={busy}
+                    onClick={() => {
+                      setKey(c.id);
+                      setBusy(true);
+                      void actions.siteLook(c.id, look).then(() => setBusy(false));
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
             {c && openSocial(c) && (
               <div className="st-ask" role="group" aria-label="Instagram">
                 <span>Videó az utolsó 12 posztjukból:</span>
@@ -568,6 +627,7 @@ export function Studio({
               <DraftPaper
                 key={asset.id}
                 asset={asset}
+                offer={c?.offer ?? "video"}
                 more={task.assets.length > 1}
                 actions={actions}
                 act={act}
@@ -592,7 +652,9 @@ export function Studio({
               ? "Holnap reggel új cégek várnak."
               : "A napi keresés hozza az első cégeket. Ismerőst már most is felvehetsz."}
           </p>
-          <p>{run.text}</p>
+          {runs.map((run) => (
+            <p key={run.text}>{run.text}</p>
+          ))}
           <button className="hub-btn main" onClick={onCompanies}>
             Cégek megnyitása
           </button>

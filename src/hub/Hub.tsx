@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { goHash, useHash } from "../lib/hash";
+import { unlockFilm } from "../poster/poster";
 import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
 import logo from "../deepfocus-logo.svg";
 import {
@@ -10,6 +11,7 @@ import {
   hubSaveCompany,
   hubSignOut,
   hubScore,
+  hubSiteLook,
   hubSocial,
 } from "../lib/hub/functions";
 import type { HubData, HubNetwork, HubNode, HubResult } from "../lib/hub/types";
@@ -88,6 +90,7 @@ export function Hub() {
   const save = hubSaveCompany;
   const social = hubSocial;
   const score = hubScore;
+  const siteLook = hubSiteLook;
 
   const refresh = useCallback(
     async (hold?: Promise<void>) => {
@@ -130,9 +133,10 @@ export function Hub() {
       event: (id, kind, note) => run(() => event({ data: { id, kind, note } })),
       save: (form) => run(() => save({ data: form })),
       social: (id, videos) => run(() => social({ data: { id, videos } })),
+      siteLook: (id, look) => run(() => siteLook({ data: { id, look } })),
       score: (id, points, note) => run(() => score({ data: { id, points, note } })),
     };
-  }, [refresh, decide, markSent, event, save, social, score]);
+  }, [refresh, decide, markSent, event, save, social, score, siteLook]);
 
   if (view.phase === "ready")
     return (
@@ -228,6 +232,7 @@ function Board({
   onLeave: () => Promise<void>;
 }) {
   const net = data.network;
+  useEffect(() => unlockFilm(net.film), [net.film]);
   const [focus, setFocus] = useState<string | null>(null);
   const [silent, setSilent] = useState(muted);
   const hash = useHash();

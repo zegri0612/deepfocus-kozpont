@@ -17,6 +17,8 @@ export type HubNetwork = {
   tokens: Record<string, string>;
   /** jóváhagyással vagy külső adattal létrejövő kapcsolatok: cél ← források */
   bridges: Record<string, string[]>;
+  /** a levél képének kulcsa, csak belépés után jön meg */
+  film?: string;
 };
 
 export type HubAsset = {
@@ -40,6 +42,8 @@ export type HubCompany = {
   website: string | null;
   industry: string | null;
   status: string;
+  /** mit ajánlunk nekik: videót vagy weboldalt; ettől függ a pontozás is */
+  offer: "video" | "web";
   observation: string | null;
   createdAt: string;
   email: string | null;

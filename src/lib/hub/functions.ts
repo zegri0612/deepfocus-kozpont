@@ -52,6 +52,8 @@ export const hubDecide = ({
 export const hubMarkSent = ({ data }: { data: { id: string } }): Done => call("markSent", data);
 export const hubSocial = ({ data }: { data: { id: string; videos: number | null } }): Done =>
   call("social", data);
+export const hubSiteLook = ({ data }: { data: { id: string; look: "elavult" | "kozepes" | "szep" } }): Done =>
+  call("siteLook", data);
 export const hubScore = ({
   data,
 }: {

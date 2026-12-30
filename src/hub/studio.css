@@ -171,6 +171,20 @@
   color: #141414;
 }
 
+.st-ask a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+.st-offer {
+  width: fit-content;
+  padding: 3px 10px 4px;
+  background: #fff;
+  color: #141414;
+  font-size: 14px;
+  font-weight: 600;
+  text-shadow: none;
+}
+
 /* a papír */
 .st-paper {
   position: absolute;
@@ -242,6 +256,24 @@
   color: #1d1b19;
   font-weight: 600;
   border-color: #1d1b19;
+}
+/* a levél mozgó képe: a papír magasságához igazodik */
+.st-paper:has(.st-poster) {
+  bottom: 148px;
+}
+.st-poster {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.st-poster canvas {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  object-fit: contain;
+  object-position: 0 0;
 }
 .st-todo {
   font-size: 22px;
@@ -588,6 +620,26 @@
   outline: 3px solid #1d1b19;
   outline-offset: -1px;
 }
+.co-offer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 26px;
+}
+.co-offer button {
+  min-height: 40px;
+  padding: 0 16px;
+  box-shadow: inset 0 0 0 1px #4a4a4a;
+}
+.co-offer button:hover,
+.co-offer [aria-pressed="true"] {
+  background: #fff;
+  color: #141414;
+}
+.co-offer i {
+  font-style: normal;
+  opacity: 0.6;
+}
 .co-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -658,6 +710,17 @@
 }
 .hub .co-grid b {
   font-size: 19px;
+}
+.co-grid em {
+  justify-self: start;
+  margin-bottom: 6px;
+  padding: 2px 8px 3px;
+  background: #fff;
+  color: #141414;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 600;
+  text-shadow: none;
 }
 .co-grid span {
   margin-top: 4px;

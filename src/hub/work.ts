@@ -1,12 +1,16 @@
 import type { CompanyEvent, HubAsset, HubCompany, HubData, HubRun, HubScorePart } from "../lib/hub/types";
-import { HOPEFUL, TRIAL_END } from "../lib/finder/limits";
+import { HOPEFUL, TRIAL_END, WEB_GOOD, WEB_HOPEFUL } from "../lib/finder/limits";
 import { iconFor, ICONS } from "./iconset";
 
 /** A napi munka logikája: mi kerül a Műterembe, milyen sorrendben, és mi következhet utána. */
 export const GOOD = 70;
 const RESERVE = 50;
-export const openSocial = (c: HubCompany) =>
-  c.status === "uj" && !c.exclude && c.parts.some((p) => p.key === "keves_video" && !p.known);
+const open = (c: HubCompany, key: string) =>
+  c.status === "uj" && !c.exclude && c.parts.some((p) => p.key === key && !p.known);
+/** Amit a gép nem lát, arra egy kattintással az ember felel: videónál az Instagram, weboldalnál a kinézet. */
+export const openSocial = (c: HubCompany) => open(c, "keves_video");
+export const openLook = (c: HubCompany) => open(c, "kinezet");
+export const OFFER = { video: "Videó", web: "Weboldal" } as const;
 
 export const PART: Record<string, string> = {
   arszint: "Árszint",
@@ -15,18 +19,32 @@ export const PART: Record<string, string> = {
   web_video: "Nincs videó a főoldalon",
   latvany: "Van mit filmezni",
   mozdul: "Most mozdul valami",
+  kinezet: "Elavult a kinézete",
+  mobil: "Nincs telefonos nézete",
+  kora: "Régi az oldal",
+  lepes: "Nem lehet rajta továbblépni",
 };
 /** Üres pontozólap annak, akiről a kereső nem tud semmit, például egy kézzel felvett ismerősnek. */
-export const BLANK: HubScorePart[] = (
-  [
+const blank = (list: [string, number][]): HubScorePart[] =>
+  list.map(([key, max]) => ({ key, max, points: 0, known: false }));
+export const BLANK = {
+  video: blank([
     ["arszint", 20],
     ["meret", 15],
     ["keves_video", 25],
     ["web_video", 10],
     ["latvany", 15],
     ["mozdul", 15],
-  ] as const
-).map(([key, max]) => ({ key, max, points: 0, known: false }));
+  ]),
+  web: blank([
+    ["arszint", 20],
+    ["meret", 10],
+    ["kinezet", 20],
+    ["mobil", 20],
+    ["kora", 15],
+    ["lepes", 15],
+  ]),
+};
 export const CHANNEL: Record<string, string> = {
   email: "E-mail",
   linkedin: "LinkedIn-üzenet",
@@ -96,6 +114,10 @@ export function tabOf(c: HubCompany): Tab {
     return "folyamatban";
   if (c.status !== "uj") return "tobbi";
   if (c.warmth === "ismeros") return "ismeros";
+  if (c.offer === "web") {
+    const score = c.score ?? 0;
+    return score >= WEB_GOOD || (openLook(c) && score >= WEB_HOPEFUL) ? "jo" : score >= WEB_HOPEFUL ? "tartalek" : "tobbi";
+  }
   if ((c.score ?? 0) >= GOOD || (openSocial(c) && c.score! >= HOPEFUL)) return "jo";
   return c.score === null || c.score >= RESERVE ? "tartalek" : "tobbi";
 }
@@ -114,11 +136,14 @@ export type Task = {
 const waits = (a: HubAsset) =>
   a.approval === "var" || (a.approval === "jovahagyva" && !a.sentAt && a.companyId !== null);
 
+/** A két lista máshogy pontoz, ezért a sorrendhez a saját küszöbükhöz mérjük őket. */
+const rank = (c: HubCompany | null) => (c?.score ?? 0) / (c?.offer === "web" ? WEB_GOOD : GOOD);
+
 /** A mai sor: előbb ami esedékes, aztán a kész vázlatok, végül a legjobb új cégek. */
 export function buildQueue(data: HubData, today: string, focus: string | null): Task[] {
   const byId = new Map(data.companies.map((c) => [c.id, c]));
-  const open = (s: string | null | undefined) => !s || s === "uj" || s === "folyamatban";
-  const drafts = data.assets.filter((a) => waits(a) && open(a.companyStatus));
+  const early = (s: string | null | undefined) => !s || s === "uj" || s === "folyamatban";
+  const drafts = data.assets.filter((a) => waits(a) && early(a.companyStatus));
   const task = (c: HubCompany | null, assets: HubAsset[]): Task => {
     const a = assets[0];
     const late = c?.nextAt && c.nextAt < today;
@@ -160,7 +185,7 @@ export function buildQueue(data: HubData, today: string, focus: string | null): 
     .map((a) => [a.companyId ? (byId.get(a.companyId) ?? null) : null, a] as const)
     // Akit már megkerestünk, annak a másik vázlata a következő teendő napjáig pihen.
     .filter(([c]) => !c?.nextAt || c.nextAt <= today)
-    .sort((a, b) => (b[0]?.score ?? 0) - (a[0]?.score ?? 0))
+    .sort((a, b) => rank(b[0]) - rank(a[0]))
     .forEach(([c, a]) => add(c, c ? draftsOf(c.id) : [a]));
   data.companies
     .filter((c) => tabOf(c) === "jo" && !c.nextAt)
@@ -170,31 +195,36 @@ export function buildQueue(data: HubData, today: string, focus: string | null): 
 }
 
 /** A legutóbbi munkanap, amikorra keresésnek kellett futnia (a mait délelőtt 9-től számítjuk). */
-function expected(now: Date): string {
+function expected(now: Date, kind: string): string {
   const d = new Date(now);
   if (d.getHours() < 9) d.setDate(d.getDate() - 1);
   while (d.getDay() % 6 === 0) d.setDate(d.getDate() - 1);
-  return `cegkereso-${iso(d)}`;
+  return `${kind}-${iso(d)}`;
 }
 
-/** A napi keresés állapota egy mondatban. */
-export function runNote(runs: HubRun[]): { text: string; bad: boolean; missed?: boolean } {
+type Note = { text: string; bad: boolean; missed?: boolean };
+/** A két napi keresés állapota egy-egy mondatban. */
+export const runNotes = (runs: HubRun[]): Note[] => [
+  runNote(runs, "cegkereso", "videós"),
+  runNote(runs, "webkereso", "weboldalas"),
+];
+function runNote(runs: HubRun[], kind: "cegkereso" | "webkereso", name: string): Note {
   const last = runs
-    .filter((r) => r.key.startsWith("cegkereso-"))
+    .filter((r) => r.key.startsWith(`${kind}-`))
     .reduce<HubRun | null>((a, r) => (!a || r.key > a.key ? r : a), null);
-  if (!last) return { text: "A napi keresés még nem indult el.", bad: false };
+  if (!last) return { text: `A ${name} keresés még nem indult el.`, bad: false };
   const date = day(last.key.slice(10));
   if (iso(new Date()) > TRIAL_END && last.key.slice(10) >= TRIAL_END)
-    return { text: `A próbahét ${day(TRIAL_END)} véget ért.`, bad: false };
-  if (last.key < expected(new Date()))
-    return { text: `Kimaradt a keresés. Utoljára ${date} futott.`, bad: true, missed: true };
+    return { text: `A ${name} keresés próbahete ${day(TRIAL_END)} véget ért.`, bad: false };
+  if (last.key < expected(new Date(), kind))
+    return { text: `Kimaradt a ${name} keresés. Utoljára ${date} futott.`, bad: true, missed: true };
   if (last.status === "fut") {
     const stuck = Date.now() - new Date(last.startedAt).getTime() > 3 * 3600_000;
     return stuck
-      ? { text: `A keresés (${date}) elakadt.`, bad: true, missed: true }
-      : { text: "Most fut a keresés.", bad: false };
+      ? { text: `A ${name} keresés (${date}) elakadt.`, bad: true, missed: true }
+      : { text: `Most fut a ${name} keresés.`, bad: false };
   }
   return last.status === "hiba"
-    ? { text: `A legutóbbi keresés (${date}) nem lett teljes. ${last.detail ?? ""}`, bad: true }
-    : { text: `Legutóbbi keresés: ${date} ${last.detail ?? ""}`, bad: false };
+    ? { text: `A legutóbbi ${name} keresés (${date}) nem lett teljes. ${last.detail ?? ""}`, bad: true }
+    : { text: `Legutóbbi ${name} keresés: ${date} ${last.detail ?? ""}`, bad: false };
 }
